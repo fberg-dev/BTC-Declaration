@@ -11,4 +11,5 @@ services:
     volumes:
       - ${DATA:-/mnt/app.data/appdata/btc-declaration}:/data
     cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
     security_opt: [no-new-privileges:true]

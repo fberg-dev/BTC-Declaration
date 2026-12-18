@@ -1,6 +1,7 @@
 name: Docker
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,13 +14,27 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -t btc-declaration:local .
-      - name: Publish to GHCR only after private registry setup
-        if: github.event.repository.private && vars.ENABLE_GHCR == 'true' && github.ref == 'refs/heads/main'
+      - name: Verify startup with a fresh volume
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:18787:8080 -v journal-test:/data btc-declaration:local
+          trap 'docker rm -f smoke' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:18787/ | grep -q Välkommen
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18787/rapport.xlsx)" = 403
+      - name: Publish only to a private package
+        if: github.event.repository.private && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          set -eu
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          endpoint="https://api.github.com/orgs/$GITHUB_REPOSITORY_OWNER/packages/container/btc-declaration"
+          status=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -o package.json -w '%{http_code}' "$endpoint")
+          case "$status" in
+            200) jq -e '.visibility=="private"' package.json ;;
+            404) echo "New GHCR packages default to private" ;;
+            *) exit 1 ;;
+          esac
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag btc-declaration:local "$image:$GITHUB_SHA"
           docker tag btc-declaration:local "$image:latest"
           docker push "$image:$GITHUB_SHA"

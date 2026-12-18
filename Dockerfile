@@ -8,4 +8,5 @@ COPY templates templates
 USER 99:100
 RUN python -m unittest
 EXPOSE 8080
-CMD ["gunicorn","--no-control-socket","--bind=0.0.0.0:8080","--workers=1","--threads=4","app:app"]
+USER 0
+CMD ["python","entrypoint.py"]

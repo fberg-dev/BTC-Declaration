@@ -1,5 +1,12 @@
 *
 !requirements.txt
-!*.py
+!app.py
+!entrypoint.py
+!preset.py
+!ledger.py
+!watcher.py
+!test_app.py
 !templates/
+templates/*
 !templates/index.html
+!templates/welcome.html

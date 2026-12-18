@@ -22,8 +22,8 @@ Inloggning via HTTP är okrypterad. Använd endast ett isolerat betrott nät ell
 Exponera aldrig porten mot internet. Ladda aldrig upp personliga mallar till GitHub.
 
 För utveckling genererar python template.py en tom unraid.xml. Dockerfile och
-Compose är separata alternativ för lokala byggen. Publicering till GHCR är avstängd
-som standard. Exempel med .env nedan gäller Compose.
+Compose är separata alternativ för lokala byggen. Arbetsflödet bygger och testar före privat publicering till GHCR
+från main. Exempel med .env nedan gäller Compose.
 
 ## Börja med historiken
 
