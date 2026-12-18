@@ -6,9 +6,13 @@ from ledger import calculate
 
 def unlock(password, db):
     raw = base64.urlsafe_b64decode(os.environ["SEALED"])
-    # The key comes from a machine-generated 192-bit password.
+    if raw.startswith(b"BTC2"):
+        key=hashlib.pbkdf2_hmac("sha256",password.encode(),raw[4:20],600000)
+        raw=raw[20:]
+    else:
+        key=hashlib.sha256(password.encode()).digest()
     try:
-        data = AESGCM(hashlib.sha256(password.encode()).digest()).decrypt(raw[:12],raw[12:],b"journal-v1")
+        data = AESGCM(key).decrypt(raw[:12],raw[12:],b"journal-v1")
     except InvalidTag:
         return False
     with db() as c:

@@ -10,13 +10,18 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 5000000
 password = os.getenv("PASSWORD","")
 sealed = bool(os.getenv("SEALED"))
+from werkzeug.security import generate_password_hash, check_password_hash
+verification = ""
 def authorized(value):
-    global password
-    if sealed and not password:
+    global verification
+    if sealed:
+        if verification:
+            return check_password_hash(verification,value)
         from preset import unlock
         if not unlock(value,db):
             return False
-        password=value
+        verification=generate_password_hash(value)
+        return True
     return secrets.compare_digest(value.encode(),password.encode())
 
 if sealed and password: raise RuntimeError("Välj en inloggningsmetod")
