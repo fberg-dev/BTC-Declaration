@@ -1,0 +1,9 @@
+<Container version="2">
+<Name>BTC-Declaration</Name><Repository>btc-declaration:local</Repository>
+<Network>bridge</Network><Privileged>false</Privileged>
+<WebUI>http://[IP]:[PORT:8080]/</WebUI>
+<Overview>Bygg lokalt och skapa lösenordsfilen före start. Använd endast på skyddat nät.</Overview>
+<ExtraParams>--env-file=/mnt/app.data/appdata/btc-declaration.env</ExtraParams>
+<Config Name="Webb" Target="8080" Default="8787" Mode="tcp" Type="Port" Display="always" Required="true">8787</Config>
+<Config Name="Databas" Target="/data" Default="/mnt/app.data/appdata/btc-declaration" Mode="rw" Type="Path" Display="always" Required="true">/mnt/app.data/appdata/btc-declaration</Config>
+</Container>

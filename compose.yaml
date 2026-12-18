@@ -1,0 +1,15 @@
+services:
+  btc:
+    build: .
+    image: btc-declaration:local
+    restart: unless-stopped
+    ports:
+      - "${BIND:-127.0.0.1}:8787:8080"
+    environment:
+      PASSWORD: ${PASSWORD:?Ange lösenord i .env}
+      ESPLORA: ${ESPLORA:-}
+      HA_WEBHOOK: ${HA_WEBHOOK:-}
+    volumes:
+      - ${DATA:-/mnt/app.data/appdata/btc-declaration}:/data
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

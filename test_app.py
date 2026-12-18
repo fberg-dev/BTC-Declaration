@@ -1,0 +1,41 @@
+import os, tempfile, unittest, io
+tmp=tempfile.TemporaryDirectory()
+os.environ.update(DATABASE=tmp.name+"/test",PASSWORD="synthetic-testing",ESPLORA="")
+from app import app,token,save,db
+from ledger import calculate,exodus
+from watcher import movements,addresses
+from embit import bip32
+from openpyxl import load_workbook
+
+
+class Tests(unittest.TestCase):
+    def test_derivation(self):
+        key=bip32.HDKey.from_seed(bytes(range(32))).to_public().to_base58()
+        self.assertEqual(len(set(addresses("84:"+key,lambda a:False))),40)
+
+    def test_change(self):
+        tx=dict(txid="x",fee=100,status=dict(confirmed=True,block_time=1700000000),
+                vin=[dict(prevout=dict(value=5000,scriptpubkey_address="a"))],
+                vout=[dict(value=900,scriptpubkey_address="b"),dict(value=4000)])
+        self.assertEqual(list(movements([tx],{"a","b"}))[0][2:],(-4000,100))
+
+    def test_web(self):
+        client=app.test_client()
+        self.assertEqual(client.get("/").status_code,401)
+        auth=("btc","synthetic-testing")
+        self.assertEqual(client.get("/",auth=auth).status_code,200)
+        self.assertEqual(client.post("/",auth=auth).status_code,403)
+        data=("DATE,TYPE,INCURRENCY,OUTCURRENCY,FEECURRENCY,FEEAMOUNT,INAMOUNT,INTXID\n"
+              "2024-12-01T10:00:00Z,deposit,BTC,,,,0.01,"+"a"*64).encode()
+        self.assertEqual(save(exodus(data)),1)
+        self.assertEqual(save(exodus(data)),0)
+        self.assertEqual(client.get("/rapport.xlsx",auth=auth).status_code,409)
+        for k,kind,v,f in [("a"*64,"Köp","1000",""),("b","Betalning/sälj","700","1")]:
+            if k=="b":
+                save([(k,"2025-01-03T00:00:00",-500000,1000)])
+            self.assertEqual(client.post("/",auth=auth,data=dict(token=token,key=k,kind=kind,value=v,charge=f)).status_code,302)
+        self.assertEqual(client.get("/",auth=auth).status_code,200)
+        x=load_workbook(io.BytesIO(client.get("/rapport.xlsx",auth=auth).data))
+        self.assertEqual(x.active["G2"].value,199)
+        with db() as c:
+            self.assertEqual(calculate(c.execute("SELECT * FROM events ORDER BY stamp"))[0][2025]["saldo"],(499000,499))

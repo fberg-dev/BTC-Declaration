@@ -1,0 +1,29 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin · Deklaration</title>
+<style>
+:root{color-scheme:dark;--mint:#83e5bb}body{background:#101820;color:#eef6fa;font:16px/1.6 system-ui;margin:auto;max-width:980px;padding:4vw}header,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row{justify-content:space-between}small,label{color:#b4cad7}h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.05em;margin:.4em 0}b,a{color:var(--mint)}section,details{padding:16px;background:#1a2934;border-radius:14px;margin:10px 0}summary{cursor:pointer}input,button,select{display:block;font:inherit;border:1px solid #536576;border-radius:8px;padding:8px;background:#10202a;max-width:100%;box-sizing:border-box}input{width:160px}input[type=file],input[type=datetime-local]{width:240px}button{background:var(--mint);color:#10202a;font-weight:700;cursor:pointer}form{align-items:end;margin-top:12px}p{color:#ffd292}code{overflow-wrap:anywhere}table{width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:5px;white-space:nowrap}section{overflow:auto}@media print{body,section{background:white;color:black}details,form,a,header{display:none}b,small,p{color:black}}
+</style>
+<header><b>₿　BTC DECLARATION</b><small>{{status.sync}} · Uppdatera sidan för senaste läget</small></header>
+<h1>Deklarationsöversikt</h1>
+{% if error %}<p>{{error}}</p>{% elif pending %}<p>{{pending}} att granska. Beräkningen är pausad från första öppna posten.</p>{% elif rows %}<a href="/rapport.xlsx">Hämta Excel · K4 D och journal</a>　<small>Skriv ut sidan för PDF</small>{% endif %}
+{% for year,g in report.items()|reverse %}
+{% if g.saldo %}<section><div class="row"><strong>{{year}} · K4 D utkast</strong><b>{{'%.8f'|format(g.saldo[0]/100000000)}} BTC</b></div>
+<small>Kvarvarande omkostnadsbelopp {{'%.2f'|format(g.saldo[1])}} kr</small>
+<table><tr><th>Grupp<th>BTC<th>Pris kr<th>Omkostnad kr<th>Resultat kr</tr>
+{% for k in ['Vinst','Förlust'] %}{% set q,v,c=g[k] %}<tr><td>{{k}}<td>{{'%.8f'|format(q/100000000)}}<td>{{'%.2f'|format(v)}}<td>{{'%.2f'|format(c)}}<td>{{'%.2f'|format(v-c)}}</tr>{% endfor %}</table></section>{% endif %}{% endfor %}
+{% macro fields(r) %}
+<input type=hidden name=token value="{{token}}">
+<label>Typ<select name=kind required><option value="">Välj</option>{% for k in kinds %}<option {{'selected' if r and r.kind==k}}>{{k}}</option>{% endfor %}</select></label>
+<label>Värde / kostnad kr<input name=value inputmode=decimal value="{{r.ore/100 if r else ''}}"></label>
+<label>Avgiftens värde kr<input name=charge inputmode=decimal value="{{r.feeore/100 if r else ''}}"></label><button>Spara</button>
+{% endmacro %}
+<section><strong>Importera från Exodus</strong><form method=post enctype="multipart/form-data"><input type=hidden name=token value="{{token}}"><input type=file name=file accept=".csv" required><button>Läs CSV</button></form></section>
+<details><summary>Lägg till köp, betalning eller startsaldo</summary><form method=post>
+<label>Svensk tid<input type=datetime-local name=stamp value="{{now}}" required></label><label>Riktning<select name=direction><option value=1>In</option><option value=-1>Ut</option></select></label>
+<label>BTC utan avgift<input name=qty required inputmode=decimal></label><label>Avgift BTC<input name=fee inputmode=decimal></label>{{fields(none)}}</form></details>
+<h2>Transaktioner · {{rows|length}}</h2>
+<small>Köp anges inklusive inköpskostnader. Ange varans värde före nätverksavgift. Vid egen flytt räknas bara avgiften. Ignorera dubbletter.</small>
+{% for r in rows|reverse %}<details><summary>{{r.stamp|replace('T',' ')}}　{{'%+.8f'|format(r.qty/100000000)}} BTC　<b>{{r.kind or 'Granska'}}</b></summary>
+<small><code>{{r.id}}</code><br>Avgift {{r.fee}} satoshi</small>
+<form method=post><input type=hidden name=key value="{{r.id}}">{{fields(r)}}</form></details>{% endfor %}
+</html>
