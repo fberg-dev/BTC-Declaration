@@ -5,27 +5,22 @@ Inga riktiga kunduppgifter ingår. Lägg aldrig in återställningsord eller pri
 
 ## Start på Unraid
 
-Packa upp projektet på SSD och kör från katalogen med Dockerfile. Använd en ny datakatalog.
-Skapa .env endast första gången. Spara lösenordet i en lösenordshanterare.
+Välj Docker → Add Container → BTC-Declaration → Apply efter att mallen lagts i
+/boot/config/plugins/dockerMan/templates-user/ med filnamnet my-BTC-Declaration.xml.
+Öppna WebUI från Docker-menyn. Användarnamnet är btc. Standardmallen kräver ett eget
+lösenord med minst 16 tecken. En personlig mall använder separat inloggning och läser
+in den krypterade journalen vid första inloggningen i en tom databas.
 
-    mkdir -p /mnt/app.data/appdata/btc-declaration
-    chown 99:100 /mnt/app.data/appdata/btc-declaration
-    chmod 700 /mnt/app.data/appdata/btc-declaration
-    (umask 077; set -C; echo "PASSWORD=$(openssl rand -hex 24)" > .env)
-    docker compose up -d --build
+Mallen använder python:3.12-slim och innehåller en komprimerad programkopia.
+Första starten hämtar paket från PyPI. Programuppdateringar kräver en ny mall.
+Använd endast en dedikerad appdata-katalog. Ägare och behörigheter på den katalogen
+sätts till 99:100 och 0700. Databasen lagras lokalt i klartext. Skydda säkerhetskopior.
+Inloggning via HTTP är okrypterad. Använd endast ett isolerat betrott nät eller HTTPS.
+Exponera aldrig porten mot internet. Ladda aldrig upp personliga mallar till GitHub.
 
-Öppna http://127.0.0.1:8787 via SSH-tunnel från datorn
-(ssh -L 8787:127.0.0.1:8787 användare@server). Logga in som btc med PASSWORD från .env.
-För mobil används privat HTTPS-proxy till appen. BIND i .env kan sättas till en specifik
-LAN-adress. HTTP Basic skickar lösenordet vid varje anrop, använd krypterad tunnel eller HTTPS.
-Öppna aldrig porten mot internet.
-
-Utan Compose, bygg med docker build -t btc-declaration:local .
-Kopiera .env till /mnt/app.data/appdata/btc-declaration.env med rättighet 600.
-unraid.xml är en alternativ lokal mall som publicerar porten på värdens nät.
-Begränsa först åtkomsten med brandvägg. Kör endast en instans.
-Workflow bygger vid push. Publicering är avstängd tills ENABLE_GHCR=true sätts i Actions
-efter kontroll av privat paketåtkomst. Compose använder lokalt bygge.
+För utveckling genererar python template.py en tom unraid.xml. Dockerfile och
+Compose är separata alternativ för lokala byggen. Publicering till GHCR är avstängd
+som standard. Exempel med .env nedan gäller Compose.
 
 ## Börja med historiken
 

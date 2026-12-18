@@ -5,6 +5,7 @@
 </style>
 <header><b>₿　BTC DECLARATION</b><small>{{status.sync}} · Uppdatera sidan för senaste läget</small></header>
 <h1>Deklarationsöversikt</h1>
+{% if sealed %}<p>Preliminär historik från kontrollkopian. Tidigare betalningsvärden och flyttavgifter är delvis uppskattade. En saldoskillnad finns i underlaget. Inga justeringsposter har lagts till.</p>{% endif %}
 {% if error %}<p>{{error}}</p>{% elif pending %}<p>{{pending}} att granska. Beräkningen är pausad från första öppna posten.</p>{% elif rows %}<a href="/rapport.xlsx">Hämta Excel · K4 D och journal</a>　<small>Skriv ut sidan för PDF</small>{% endif %}
 {% for year,g in report.items()|reverse %}
 {% if g.saldo %}<section><div class="row"><strong>{{year}} · K4 D utkast</strong><b>{{'%.8f'|format(g.saldo[0]/100000000)}} BTC</b></div>

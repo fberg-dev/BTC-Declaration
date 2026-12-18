@@ -8,8 +8,19 @@ from ledger import calculate, exodus, number, SAT, TZ
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 5000000
-password = os.environ["PASSWORD"]
-if len(password)<16:
+password = os.getenv("PASSWORD","")
+sealed = bool(os.getenv("SEALED"))
+def authorized(value):
+    global password
+    if sealed and not password:
+        from preset import unlock
+        if not unlock(value,db):
+            return False
+        password=value
+    return secrets.compare_digest(value.encode(),password.encode())
+
+if sealed and password: raise RuntimeError("Välj en inloggningsmetod")
+if not sealed and len(password)<16:
     raise RuntimeError("Minst 16 tecken")
 token = secrets.token_hex(32)
 status = {"sync":"CSV-läge"}
@@ -48,8 +59,7 @@ def save(items):
 @app.before_request
 def guard():
     auth = request.authorization
-    if not auth or auth.type!="basic" or auth.username!="btc" or not secrets.compare_digest(
-            (auth.password or "").encode(),password.encode()):
+    if not auth or auth.type!="basic" or auth.username!="btc" or not authorized(auth.password or ""):
         return Response("Logga in",401,{"WWW-Authenticate":'Basic realm="BTC", charset="UTF-8"'})
     if request.method=="POST" and request.form.get("token")!=token:
         abort(403)
@@ -138,7 +148,7 @@ def index():
 
 def locals_for_page(rows,error,pending,report):
     return dict(rows=rows,error=error,pending=pending,report=report,token=token,
-                kinds=kinds,status=status,now=datetime.now(TZ).strftime("%Y-%m-%dT%H:%M"))
+                sealed=sealed,kinds=kinds,status=status,now=datetime.now(TZ).strftime("%Y-%m-%dT%H:%M"))
 
 
 if os.getenv("ESPLORA"):

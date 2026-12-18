@@ -10,3 +10,8 @@ data/
 !requirements.txt
 __pycache__/
 *.zip
+my-*.xml
+*.db
+*.env
+*.json
+*.key
