@@ -4,31 +4,47 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   packages: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t btc-declaration:local .
-      - name: Verify startup with a fresh volume
+      - name: Package and verify both launch modes
         run: |
-          docker run -d --name smoke -p 127.0.0.1:18787:8080 -v journal-test:/data btc-declaration:local
-          trap 'docker rm -f smoke' EXIT
-          curl --retry-all-errors --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:18787/ | grep -q Välkommen
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18787/rapport.xlsx)" = 403
-      - name: Publish tested image to GHCR
-        if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+          set -eu
+          id=$(docker create btc-declaration:local)
+          docker cp "$id:/usr/local/lib/python3.12/site-packages" runtime
+          docker rm "$id"
+          python3 package_app.py
+          smoke() {
+            docker run -d --name smoke -p 127.0.0.1:18787:8080 -v journal-test:/data "$@"
+            curl --retry-all-errors --retry 12 --retry-delay 2 -fsS http://127.0.0.1:18787/ | grep -q Välkommen
+            test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18787/rapport.xlsx)" = 403
+            docker rm -f smoke
+          }
+          smoke btc-declaration:local
+          smoke -v "$PWD/btc.pyz:/tmp/btc.pyz:ro" python:3.12-slim python /tmp/btc.pyz
+          sha256sum btc.pyz > SHA256SUMS
+      - name: Release version recorded in VERSION once
+        if: github.repository == 'fberg-dev/BTC-Declaration' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -eu
+          version=$(cat VERSION)
+          if ! gh release view "$version" >/dev/null 2>&1; then
+            gh release create "$version" btc.pyz SHA256SUMS --target "$GITHUB_SHA" --title "BTC Declaration $version" --notes "Första testversionen för Docker på Linux x86-64 med Python 3.12. Svensk BTC-journal, Exodus CSV, genomsnittsberäkning och Excel-export. Historik och plånboksnycklar ingår inte. Kontrollera K4-utkast mot dina underlag."
+          fi
+      - name: Try publishing image to GHCR
+        if: github.repository == 'fberg-dev/BTC-Declaration' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag btc-declaration:local "$image:$GITHUB_SHA"
           docker tag btc-declaration:local "$image:latest"
-          docker push "$image:$GITHUB_SHA"
           docker push "$image:latest"
