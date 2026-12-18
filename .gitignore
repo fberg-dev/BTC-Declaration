@@ -1,0 +1,12 @@
+.env*
+data/
+*.sqlite*
+*.csv
+*.xlsx
+*.pdf
+*.jpg
+*.png
+*.txt
+!requirements.txt
+__pycache__/
+*.zip
