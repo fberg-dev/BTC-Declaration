@@ -1,0 +1,12 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC Declaration</title>
+<style>body{background:#101820;color:#eef6fa;font:17px/1.5 system-ui;max-width:480px;margin:9vh auto;padding:20px}b{color:#86eac5}form{background:#1b2c37;border-radius:20px;padding:24px}input,button{box-sizing:border-box;display:block;width:100%;padding:12px;border:1px solid #679087;border-radius:9px;font:inherit;margin:5px 0 18px;background:#10202a;color:white}button{background:#86eac5;color:#142734;font-weight:bold;cursor:pointer}small{color:#c4d2da}p{color:#ffd292}</style>
+<b>₿　BTC DECLARATION</b><h1>Välkommen</h1>
+<form method=post enctype="multipart/form-data" action="/start">
+<input type=hidden name=token value="{{token}}">
+{% if error %}<p>{{error}}</p>{% endif %}
+<label>Historik · valfritt<input type=file name=journal accept=".json"></label>
+<label>Välj ditt lösenord<input required type=password name=pw autocomplete=new-password></label>
+<small>Logga sedan in som btc. Öppna via WebUI i Unraid.</small>
+<button style="margin-top:20px">Öppna journalen</button><input type=hidden id=claim name=claim></form>
+<script nonce="{{token}}">document.getElementById('claim').value=location.hash.slice(1);history.replaceState(null,'','/')</script></html>

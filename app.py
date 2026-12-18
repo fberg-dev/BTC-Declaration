@@ -8,25 +8,8 @@ from ledger import calculate, exodus, number, SAT, TZ
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 5000000
-password = os.getenv("PASSWORD","")
-sealed = bool(os.getenv("SEALED"))
 from werkzeug.security import generate_password_hash, check_password_hash
-verification = ""
-def authorized(value):
-    global verification
-    if sealed:
-        if verification:
-            return check_password_hash(verification,value)
-        from preset import unlock
-        if not unlock(value,db):
-            return False
-        verification=generate_password_hash(value)
-        return True
-    return secrets.compare_digest(value.encode(),password.encode())
-
-if sealed and password: raise RuntimeError("Välj en inloggningsmetod")
-if not sealed and len(password)<16:
-    raise RuntimeError("Minst 16 tecken")
+from preset import restore
 token = secrets.token_hex(32)
 status = {"sync":"CSV-läge"}
 kinds = ["Köp","Betalning/sälj","Egen flytt","Startsaldo","Ignorera"]
@@ -49,6 +32,20 @@ with db() as c:
       kind TEXT DEFAULT '',ore INTEGER DEFAULT 0,feeore INTEGER DEFAULT 0)""")
 
 
+    c.execute("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), verifier TEXT NOT NULL)")
+    legacy=os.getenv("PASSWORD")
+    if legacy and not c.execute("SELECT 1 FROM settings").fetchone():
+        c.execute("INSERT INTO settings VALUES(1,?)",(generate_password_hash(legacy),))
+    if os.getenv("SEALED"):
+        raise RuntimeError("Använd den nya mallen utan SEALED")
+
+
+claim=os.environ.get("FIRST_OPEN") or secrets.token_urlsafe(32)
+with db() as c:
+    if not os.getenv("FIRST_OPEN") and not c.execute("SELECT 1 FROM settings").fetchone():
+        print("Öppna WebUI med suffixet /#"+claim,flush=True)
+
+
 def save(items):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
@@ -63,17 +60,50 @@ def save(items):
 
 @app.before_request
 def guard():
-    auth = request.authorization
-    if not auth or auth.type!="basic" or auth.username!="btc" or not authorized(auth.password or ""):
-        return Response("Logga in",401,{"WWW-Authenticate":'Basic realm="BTC", charset="UTF-8"'})
     if request.method=="POST" and request.form.get("token")!=token:
         abort(403)
+    with db() as c:
+        config=c.execute("SELECT verifier FROM settings").fetchone()
+    if config is None:
+        if request.endpoint=="start":
+            if not secrets.compare_digest(request.form.get("claim","").encode(),claim.encode()):
+                abort(403)
+            return
+        if request.path=="/" and request.method=="GET":
+            return render_template("welcome.html",token=token)
+        abort(403)
+    if request.endpoint=="start":
+        abort(409)
+    auth=request.authorization
+    if not config[0] or (not auth or auth.type!="basic" or auth.username!="btc" or
+                      not check_password_hash(config[0],auth.password or "")):
+        return Response("Logga in",401,{"WWW-Authenticate":'Basic realm="BTC", charset="UTF-8"'})
+
+
+@app.post("/start")
+def start():
+    pw=request.form.get("pw","")
+    if not pw: abort(400)
+    verifier=generate_password_hash(pw)
+    file=request.files.get("journal")
+    try:
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if c.execute("SELECT 1 FROM settings").fetchone():
+                abort(409)
+            if file:
+                restore(c,file.read())
+            c.execute("INSERT INTO settings VALUES(1,?)",(verifier,))
+    except (ValueError,TypeError,sqlite3.IntegrityError,OverflowError):
+        return render_template("welcome.html",token=token,error="Kontrollera journalfilen. Inget har ändrats."),400
+    return redirect("/")
 
 
 @app.after_request
 def headers(res):
     res.headers["Cache-Control"]="no-store"
-    res.headers["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"
+    res.headers["Referrer-Policy"]="no-referrer"
+    res.headers["Content-Security-Policy"]=f"script-src 'nonce-{token}'; default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"
     return res
 
 
@@ -82,7 +112,13 @@ def change():
     f=request.form
     try:
         if "file" in request.files:
-            save(exodus(request.files["file"].read()))
+            upload=request.files["file"]
+            if upload.filename.lower().endswith(".json"):
+                with db() as c:
+                    c.execute("BEGIN IMMEDIATE")
+                    restore(c,upload.read())
+            else:
+                save(exodus(upload.read()))
         else:
             key=f.get("key")
             with db() as c:
@@ -108,7 +144,7 @@ def change():
                 if k!="Ignorera" and bool(fee)!=bool(charge):
                     raise ValueError()
                 c.execute("UPDATE events SET kind=?,ore=?,feeore=? WHERE id=?",(k,val,charge,key))
-    except (ValueError,TypeError,DecimalException,KeyError,OverflowError):
+    except (ValueError,TypeError,DecimalException,KeyError,sqlite3.IntegrityError,OverflowError):
         return "Kontrollera CSV, riktning, transaktionstyp, kronor och avgift. Gå tillbaka och försök igen.",400
     return redirect("/")
 
@@ -153,7 +189,7 @@ def index():
 
 def locals_for_page(rows,error,pending,report):
     return dict(rows=rows,error=error,pending=pending,report=report,token=token,
-                sealed=sealed,kinds=kinds,status=status,now=datetime.now(TZ).strftime("%Y-%m-%dT%H:%M"))
+                sealed=any(r["id"].startswith("20") and "-" in r["id"] for r in rows),kinds=kinds,status=status,now=datetime.now(TZ).strftime("%Y-%m-%dT%H:%M"))
 
 
 if os.getenv("ESPLORA"):

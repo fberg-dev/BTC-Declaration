@@ -1,31 +1,24 @@
-"""One-time, authenticated import of a private journal."""
-import base64, json, os, hashlib, zlib
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.exceptions import InvalidTag
+"""Load a local journal once, never overwrite existing records."""
+import json,re
 from ledger import calculate
+from datetime import datetime
 
-def unlock(password, db):
-    raw = base64.urlsafe_b64decode(os.environ["SEALED"])
-    if raw.startswith(b"BTC2"):
-        key=hashlib.pbkdf2_hmac("sha256",password.encode(),raw[4:20],600000)
-        raw=raw[20:]
-    else:
-        key=hashlib.sha256(password.encode()).digest()
-    try:
-        data = AESGCM(key).decrypt(raw[:12],raw[12:],b"journal-v1")
-    except InvalidTag:
-        return False
-    with db() as c:
-        c.execute("BEGIN IMMEDIATE")
-        c.execute("CREATE TABLE IF NOT EXISTS imported (id TEXT PRIMARY KEY)")
-        if c.execute("SELECT 1 FROM imported").fetchone():
-            return True
-        if c.execute("SELECT 1 FROM events").fetchone():
-            raise ValueError("En befintlig journal får inte skrivas över")
-        rows=json.loads(zlib.decompress(data))
-        c.executemany("INSERT INTO events VALUES(?,?,?,?,?,?,?)",rows)
-        report,pending=calculate(c.execute("SELECT * FROM events ORDER BY stamp,rowid"))
-        if pending or not report:
-            raise ValueError("Kunde inte läsa historiken")
-        c.execute("INSERT INTO imported VALUES(?)",(hashlib.sha256(raw).hexdigest(),))
-    return True
+def restore(c, raw):
+    if c.execute("SELECT 1 FROM events").fetchone():
+        raise ValueError("Journalen innehåller redan poster.")
+    rows=json.loads(raw)
+    if not isinstance(rows,list) or not rows:
+        raise ValueError()
+    for row in rows:
+        key,stamp,q,f,k,v,a=row
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,100}",key):
+            raise ValueError()
+        datetime.fromisoformat(stamp)
+        if k not in ("Köp","Egen flytt","Betalning/sälj") or any(type(i)!=int or abs(i)>2100000000000000 for i in [q,f,v,a]) or min(f,v,a)<0:
+            raise ValueError()
+        c.execute("INSERT INTO events VALUES(?,?,?,?,?,?,?)",row)
+    report,pending=calculate(c.execute("SELECT * FROM events ORDER BY stamp,rowid"))
+    if pending or not report:
+        raise ValueError()
+    c.execute("CREATE TABLE IF NOT EXISTS imported (id TEXT PRIMARY KEY)")
+    c.execute("INSERT INTO imported VALUES('local')")

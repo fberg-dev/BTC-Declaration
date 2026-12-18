@@ -7,9 +7,12 @@ Inga riktiga kunduppgifter ingår. Lägg aldrig in återställningsord eller pri
 
 Välj Docker → Add Container → BTC-Declaration → Apply efter att mallen lagts i
 /boot/config/plugins/dockerMan/templates-user/ med filnamnet my-BTC-Declaration.xml.
-Öppna WebUI från Docker-menyn. Användarnamnet är btc. Standardmallen kräver ett eget
-lösenord med minst 16 tecken. En personlig mall använder separat inloggning och läser
-in den krypterade journalen vid första inloggningen i en tom databas.
+Öppna WebUI från Docker-menyn. Inga inloggningsuppgifter krävs före start.
+Den personliga mallen skickar automatiskt en aktiveringsnyckel via WebUI-knappen.
+För den generiska mallen finns länksuffixet i containerloggen. Skydda mall och logg.
+Välj eget lösenord i WebUI efter start och välj eventuell lokal journalfil.
+Endast den första aktiveringen godtas. Inloggningsnamnet är btc.
+En journalfil kan även importeras senare i en tom journal. Håll den privat.
 
 Mallen använder python:3.12-slim och innehåller en komprimerad programkopia.
 Första starten hämtar paket från PyPI. Programuppdateringar kräver en ny mall.

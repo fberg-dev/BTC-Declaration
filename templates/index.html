@@ -18,7 +18,7 @@
 <label>Värde / kostnad kr<input name=value inputmode=decimal value="{{r.ore/100 if r else ''}}"></label>
 <label>Avgiftens värde kr<input name=charge inputmode=decimal value="{{r.feeore/100 if r else ''}}"></label><button>Spara</button>
 {% endmacro %}
-<section><strong>Importera från Exodus</strong><form method=post enctype="multipart/form-data"><input type=hidden name=token value="{{token}}"><input type=file name=file accept=".csv" required><button>Läs CSV</button></form></section>
+<section><strong>Importera Exodus eller journal</strong><form method=post enctype="multipart/form-data"><input type=hidden name=token value="{{token}}"><input type=file name=file accept=".csv,.json" required><button>Importera</button></form></section>
 <details><summary>Lägg till köp, betalning eller startsaldo</summary><form method=post>
 <label>Svensk tid<input type=datetime-local name=stamp value="{{now}}" required></label><label>Riktning<select name=direction><option value=1>In</option><option value=-1>Ut</option></select></label>
 <label>BTC utan avgift<input name=qty required inputmode=decimal></label><label>Avgift BTC<input name=fee inputmode=decimal></label>{{fields(none)}}</form></details>

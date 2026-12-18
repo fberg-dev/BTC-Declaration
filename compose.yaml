@@ -6,7 +6,6 @@ services:
     ports:
       - "${BIND:-127.0.0.1}:8787:8080"
     environment:
-      PASSWORD: ${PASSWORD:?Ange lösenord i .env}
       ESPLORA: ${ESPLORA:-}
       HA_WEBHOOK: ${HA_WEBHOOK:-}
     volumes:
