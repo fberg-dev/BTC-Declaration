@@ -1,23 +1,7 @@
-import base64, io, zipfile, xml.etree.ElementTree as ET
 from pathlib import Path
-def make(claim=None):
-    buf=io.BytesIO()
-    with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED) as z:
-        for path in ('app.py','ledger.py','preset.py','watcher.py','requirements.txt','templates/index.html','templates/welcome.html'):
-            z.writestr(zipfile.ZipInfo(path),Path(path).read_bytes(),compress_type=zipfile.ZIP_DEFLATED)
-    root=ET.Element('Container',version='2')
-    def enc(b):return base64.urlsafe_b64encode(b).decode()
-    for k,v in dict(Name='BTC-Declaration',Repository='python:3.12-slim',Network='bridge',Privileged='false',
-        WebUI='http://[IP]:[PORT:8080]/'+('#'+claim if claim else ''),Overview='Svensk BTC-journal. Första starten hämtar Python-paket. Använd endast på betrott LAN.',
-        ExtraParams='--security-opt=no-new-privileges:true',
-        PostArgs="""python -c "import base64;exec(base64.urlsafe_b64decode('"""+enc(Path('launch.py').read_bytes())+"""'))" """).items():
-        ET.SubElement(root,k).text=v
-    def config(name,target,value,typ='Variable',mode='',display='always',mask='false'):
-        ET.SubElement(root,'Config',Name=name,Target=target,Type=typ,Mode=mode,Default=value,Display=display,Required='true',Mask=mask).text=value
-    config('WebUI','8080','8787','Port','tcp')
-    config('Appdata','/data','/mnt/app.data/appdata/btc-declaration','Path','rw')
-    config('Program','BUNDLE',enc(buf.getvalue()),display='advanced')
-    if claim:config('Första öppning','FIRST_OPEN',claim,display='advanced',mask='true')
-    ET.indent(root)
-    return ET.tostring(root,encoding='utf-8',xml_declaration=True)
-if __name__=='__main__':Path('unraid.xml').write_bytes(make())
+
+def make():
+    return "<Container version=\"2\">\n<Name>BTC-Declaration</Name><Repository>ghcr.io/fberg-dev/btc-declaration:latest</Repository>\n<Network>bridge</Network><Privileged>false</Privileged>\n<WebUI>http://[IP]:[PORT:8080]/</WebUI>\n<Config Name=\"WebUI\" Type=\"Port\" Mode=\"tcp\" Target=\"8080\" Default=\"8787\" Display=\"always\" Required=\"true\">8787</Config>\n<Config Name=\"Appdata\" Type=\"Path\" Mode=\"rw\" Target=\"/data\" Default=\"/mnt/user/appdata/btc-declaration\" Display=\"always\" Required=\"true\">/mnt/user/appdata/btc-declaration</Config>\n</Container>\n".encode()
+
+if __name__ == "__main__":
+    Path("unraid.xml").write_bytes(make())

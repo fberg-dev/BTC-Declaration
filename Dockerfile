@@ -1,4 +1,5 @@
 FROM python:3.12-slim
+LABEL net.unraid.docker.webui="http://[IP]:[PORT:8080]/"
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1
 COPY requirements.txt .

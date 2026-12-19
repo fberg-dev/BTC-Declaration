@@ -5,25 +5,9 @@ Inga riktiga kunduppgifter ingår. Lägg aldrig in återställningsord eller pri
 
 ## Start på Unraid
 
-Välj Docker → Add Container → BTC-Declaration → Apply efter att mallen lagts i
-/boot/config/plugins/dockerMan/templates-user/ med filnamnet my-BTC-Declaration.xml.
-Öppna WebUI från Docker-menyn. Inga inloggningsuppgifter krävs före start.
-Den personliga mallen skickar automatiskt en aktiveringsnyckel via WebUI-knappen.
-För den generiska mallen finns länksuffixet i containerloggen. Skydda mall och logg.
-Välj eget lösenord i WebUI efter start och välj eventuell lokal journalfil.
-Endast den första aktiveringen godtas. Inloggningsnamnet är btc.
-En journalfil kan även importeras senare i en tom journal. Håll den privat.
+Docker → Add Container → Advanced View. Ange ghcr.io/fberg-dev/btc-declaration:latest, bridge, TCP 8787 → 8080 och en egen appdata-mapp för /data. WebUI: `http://[IP]:[PORT:8080]/`. Klicka Apply och sedan på containerikonen → WebUI. Om en gammal mall saknar länken, fyll i WebUI under Edit → Advanced View och välj Apply.
 
-Mallen använder python:3.12-slim och innehåller en komprimerad programkopia.
-Första starten hämtar paket från PyPI. Programuppdateringar kräver en ny mall.
-Använd endast en dedikerad appdata-katalog. Ägare och behörigheter på den katalogen
-sätts till 99:100 och 0700. Databasen lagras lokalt i klartext. Skydda säkerhetskopior.
-Inloggning via HTTP är okrypterad. Använd endast ett isolerat betrott nät eller HTTPS.
-Exponera aldrig porten mot internet. Ladda aldrig upp personliga mallar till GitHub.
-
-För utveckling genererar python template.py en tom unraid.xml. Dockerfile och
-Compose är separata alternativ för lokala byggen. Arbetsflödet bygger och testar före privat publicering till GHCR
-från main. Exempel med .env nedan gäller Compose.
+Vid första starten finns aktiveringskoden efter /# i containerloggen. Klistra in den i WebUI och välj eget lösenord för btc. Skydda loggen och använd bara betrott nät eller HTTPS.
 
 ## Börja med historiken
 

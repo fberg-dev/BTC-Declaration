@@ -17,6 +17,7 @@ jobs:
       - name: Package and verify both launch modes
         run: |
           set -eu
+          test "$(docker inspect -f '{{index .Config.Labels "net.unraid.docker.webui"}}' btc-declaration:local)" = 'http://[IP]:[PORT:8080]/'
           id=$(docker create btc-declaration:local)
           docker cp "$id:/usr/local/lib/python3.12/site-packages" runtime
           docker rm "$id"
@@ -37,7 +38,7 @@ jobs:
         run: |
           version=$(cat VERSION)
           if ! gh release view "$version" >/dev/null 2>&1; then
-            gh release create "$version" btc.pyz SHA256SUMS --target "$GITHUB_SHA" --title "BTC Declaration $version" --notes "Första testversionen för Docker på Linux x86-64 med Python 3.12. Svensk BTC-journal, Exodus CSV, genomsnittsberäkning och Excel-export. Historik och plånboksnycklar ingår inte. Kontrollera K4-utkast mot dina underlag."
+            gh release create "$version" btc.pyz SHA256SUMS --target "$GITHUB_SHA" --title "BTC Declaration $version" --notes "Unraid WebUI via containerikonen och aktivering direkt i webbläsaren. Testversion för Docker på Linux x86-64 med Python 3.12. Svensk BTC-journal, Exodus CSV, genomsnittsberäkning och Excel-export. Historik och plånboksnycklar ingår inte. Kontrollera K4-utkast mot dina underlag."
           fi
       - name: Try publishing image to GHCR
         if: github.repository == 'fberg-dev/BTC-Declaration' && github.ref == 'refs/heads/main'
