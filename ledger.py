@@ -56,7 +56,15 @@ def calculate(rows):
             balance += qty
             cost += price
         parts = []
-        if kind == "Betalning/sälj":
+        if kind == "Justering":
+            if qty or fee<=0 or fee>balance:raise ValueError("Felaktig justering vid "+r["stamp"])
+            cost-=cost*fee/balance
+            balance-=fee
+            fee=0
+        if kind == "Betalning/sälj" and fee and not charge:
+            parts.append((-qty+fee,price))
+            fee=0
+        elif kind == "Betalning/sälj":
             parts.append((-qty,price-charge))
         if fee:
             parts.append((fee,charge))

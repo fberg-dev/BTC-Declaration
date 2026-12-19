@@ -1,3 +1,4 @@
+import flexible, hashlib
 import os, sqlite3, secrets, threading, io
 from contextlib import contextmanager
 from datetime import datetime
@@ -54,7 +55,7 @@ def save(items):
         for key, stamp, qty, fee in items:
             old = c.execute("SELECT qty,fee FROM events WHERE id=?",(key,)).fetchone()
             if not old and len(key)==64:
-                hit=c.execute("SELECT id FROM events WHERE id LIKE '%-Exodus' AND substr(stamp,1,10)=? AND qty=? AND fee=? ORDER BY rowid LIMIT 1",(stamp[:10],qty,fee)).fetchone()
+                hit=c.execute("SELECT id FROM events WHERE (id LIKE '%-Exodus' OR id LIKE 'xlsx-%') AND substr(stamp,1,10)=? AND qty=? AND fee=? ORDER BY rowid LIMIT 1",(stamp[:10],qty,fee)).fetchone()
                 if hit:
                     c.execute("UPDATE events SET id=?,stamp=? WHERE id=?",(key,stamp,hit[0]))
                     continue
@@ -122,7 +123,17 @@ def start():
             if c.execute("SELECT 1 FROM settings").fetchone():
                 abort(409)
             if file:
-                if file.filename.lower().endswith(".xlsx"): import_book(c,file.read())
+                if file.filename.lower().endswith(".xlsx"):
+                    raw=file.read()
+                    try:
+                        c.execute("SAVEPOINT initial")
+                        import_book(c,raw)
+                        c.execute("RELEASE initial")
+                    except ImportIssue:
+                        c.execute("ROLLBACK TO initial")
+                        c.execute("RELEASE initial")
+                        enter()
+                        return stage(raw)
                 else: restore(c,file.read())
             c.execute("INSERT INTO settings VALUES(1,?)",(verifier,))
     except (ValueError,TypeError,sqlite3.IntegrityError,OverflowError):
@@ -145,9 +156,14 @@ def change():
         if "file" in request.files:
             upload=request.files["file"]
             if upload.filename.lower().endswith(".xlsx"):
-                with db() as c:
-                    c.execute("BEGIN IMMEDIATE")
-                    changed=import_book(c,upload.read())
+                raw=upload.read()
+                try:
+                    if f.get("manual"):raise ImportIssue()
+                    with db() as c:
+                        c.execute("BEGIN IMMEDIATE")
+                        changed=import_book(c,raw)
+                except ImportIssue:
+                    return stage(raw)
                 session["notice"]=f"Excel inläst · {changed} nya eller kompletterade poster."
                 return redirect("/")
             if upload.filename.lower().endswith(".json"):
@@ -178,7 +194,7 @@ def change():
                     raise ValueError()
                 if k=="Betalning/sälj" and (qty>=0 or val<charge):
                     raise ValueError()
-                if k!="Ignorera" and bool(fee)!=bool(charge):
+                if k!="Ignorera" and bool(fee)!=bool(charge) and not (k=="Betalning/sälj" and fee and not charge):
                     raise ValueError()
                 c.execute("UPDATE events SET kind=?,ore=?,feeore=? WHERE id=?",(k,val,charge,key))
     except ImportIssue as e:
@@ -326,3 +342,65 @@ def wallet():
 
 
 restart_watch()
+
+
+# Uploaded spreadsheets stay in process memory for a short preview only.
+pending_books={}
+book_lock=threading.Lock()
+
+def stage(raw):
+    uid=secrets.token_urlsafe(24)
+    with book_lock:
+        if len(pending_books)>=6: pending_books.pop(next(iter(pending_books)))
+        pending_books[uid]=raw
+    def expire():
+        with book_lock:pending_books.pop(uid,None)
+    timer=threading.Timer(900,expire)
+    timer.daemon=True
+    timer.start()
+    session['sheet_id']=uid
+    return redirect('/excel',303)
+
+@app.route('/excel',methods=['GET','POST'])
+def mapping():
+    uid=session.get('sheet_id')
+    with book_lock:raw=pending_books.get(uid)
+    f=request.form
+    if not raw or f.get('action')=='cancel':
+        with book_lock:pending_books.pop(uid,None)
+        session.pop("sheet_id",None)
+        return redirect('/')
+    try:ctx=flexible.table(raw,f)
+    except Exception:
+        session["notice"]="Filen kunde inte läsas. Kontrollera att den är en oskyddad XLSX-fil."
+        return redirect('/')
+    entries=[]; notes=[]; error=''; conflicts=[]; summary={}; same=0
+    try:
+        entries,notes=flexible.parse(ctx)
+        cols=('id','stamp','qty','fee','kind','ore','feeore')
+        summary,_=calculate(sorted([dict(zip(cols,x)) for x in entries],key=lambda r:r['stamp']))
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            existing=c.execute('SELECT * FROM events ORDER BY stamp,rowid').fetchall()
+            used=set()
+            for row in entries:
+                key,d,q,fee,k,v,a=row
+                hits=[r for r in existing if r['id']==key or (r['stamp'][:7]==d[:7] and r['qty']==q and r['fee']==fee and r['id'] not in used)]
+                if hits:
+                    x=hits[0];used.add(x['id'])
+                    if x['id']==key and list(x)==row:same+=1
+                    else:conflicts.append((d,q,v,x['ore']))
+            signature=hashlib.sha256(repr((uid,ctx['sheet'],ctx['header'],entries,notes)).encode()).hexdigest()
+            if f.get('action')=='apply' and session.get('preview')!=signature:
+                notes.append('Urvalet har ändrats. Granska den nya förhandsvisningen och bekräfta igen.')
+            elif not conflicts and f.get('action')=='apply':
+                if not f.get('confirmed'):raise ImportIssue("Bekräfta förhandsvisningen.")
+                changed=import_book(c,None,entries)
+                session['notice']=f"Excel inläst · {changed} nya poster."
+                with book_lock:pending_books.pop(uid,None)
+                session.pop('sheet_id',None)
+                return redirect('/')
+        session["preview"]=signature
+    except ValueError as e:error=str(e)
+    return render_template('mapping.html',token=token,error=error,entries=entries,notes=notes,
+        conflicts=conflicts,summary=summary,same=same,**ctx)

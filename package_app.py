@@ -6,7 +6,7 @@ with zipfile.ZipFile("btc.pyz","w",zipfile.ZIP_DEFLATED) as z:
         for f in root(folder).rglob('*'):
             if f.is_file() and '__pycache__' not in f.parts:
                 z.write(f,f.as_posix())
-    for f in ['app.py','ledger.py','preset.py','watcher.py']:
+    for f in ['app.py','ledger.py','preset.py','watcher.py','flexible.py']:
         z.write(f)
     z.writestr('__main__.py','''import tempfile,sys,os,zipfile,runpy
 os.umask(0o077)

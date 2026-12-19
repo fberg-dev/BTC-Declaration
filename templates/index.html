@@ -26,7 +26,7 @@
 <div class=tile><small>Vinst</small><b class=plus>{{kr(v[1]-v[2]) if g and closing else '—'}}</b><small>Inkomstår {{year}}</small></div>
 <div class=tile><small>Förlust</small><b class=minus>{{kr(f[2]-f[1]) if g and closing else '—'}}</b><small>Inkomstår {{year}}</small></div></div>
 <div class=tools>
-<details class=tool {{'open' if not rows and opening and not opening[0]}}><summary>↑ Importera Excel eller CSV</summary><form method=post action="/" enctype="multipart/form-data"><input type=hidden name=token value="{{token}}"><input type=file name=file accept=".xlsx,.csv,.json" required><button class=primary>Importera</button></form><small>Excel med årsflikar från kontrollkopian, journalexport, Exodus CSV eller JSON. År väljs automatiskt från datum.</small></details>
+<details class=tool {{'open' if not rows and opening and not opening[0]}}><summary>↑ Importera Excel eller CSV</summary><form method=post action="/" enctype="multipart/form-data"><input type=hidden name=token value="{{token}}"><input type=file name=file accept=".xlsx,.csv,.json" required><button class=primary>Importera</button><button name=manual value=1>Välj Excel-kolumner</button></form><small>XLSX med andra kolumner öppnas för förhandsvisning. CSV från Exodus och JSON stöds också.</small></details>
 <details class=tool><summary>Exodus · {{'ansluten' if linked else 'koppla plånbok'}}</summary><small>{{status.sync}}</small>
 {% if linked %}<form method=post action="/wallet"><input type=hidden name=token value="{{token}}"><button name=action value=sync>Synka nu</button><button name=action value=disconnect>Koppla från</button></form>
 <small>Bekräftade transaktioner hämtas automatiskt. Uppdatera sidan för att se resultatet. Kontrollera typ och SEK före deklaration.</small>{% else %}
@@ -46,7 +46,7 @@
 <div class=line>Ingående 1 januari <b>{{btc(opening[0]) if opening else '—'}}</b></div>
 <div class=line>Köp och startsaldo <span class=plus>+ {{btc(stats.incoming)}}</span></div>
 <div class=line>Betalningar och försäljning <span>− {{btc(stats.outgoing)}}</span></div>
-<div class=line>Avgifter <span>− {{btc(stats.fees)}}</span></div>
+<div class=line>Avgifter och justeringar <span>− {{btc(stats.fees)}}</span></div>
 <div class=line><b>Kvar</b><b>{{btc(closing[0]) if closing else '—'}}</b></div>
 <small>{{'Endast färdiggranskade poster visas.' if pending else 'Saldo och omkostnadsbelopp förs över automatiskt till nästa år.'}}</small></section>
 <section><h2>K4 · Avsnitt D <small> / Utkast {{year+1}}</small></h2>
@@ -60,5 +60,5 @@
 <section id=transactions><div class=row><h2>Transaktioner · {{year}}</h2><a href="?year={{year}}#transactions">Alla ({{rows|length}})</a><a href="?year={{year}}&open=1#transactions">Att granska ({{rows|rejectattr('kind')|list|length}})</a></div>
 {% for r in rows|reverse if not request.args.get('open') or not r.kind %}<details class=tx><summary><span class=dim>{{r.stamp[:10]}}</span><span>{{r.kind or '⚠ Granska'}}</span><span class="{{'plus' if r.qty>0 else ''}}">{{btc(r.qty)}} BTC</span><span>{{kr(r.ore/100) if r.ore else '—'}}</span></summary>
 <small><code>{{r.id}}</code><br>Avgift {{btc(r.fee)}} BTC · {{kr(r.feeore/100)}}</small>
-<form method=post><input type=hidden name=key value="{{r.id}}">{{fields(r)}}</form></details>{% else %}<p class=dim>Inga poster i urvalet.</p>{% endfor %}</section>
+{% if r.kind=="Justering" %}<p>Saldojustering från Excel. Ingen vinst eller förlust beräknas på justeringen.</p>{% else %}<form method=post><input type=hidden name=key value="{{r.id}}">{{fields(r)}}</form>{% endif %}</details>{% else %}<p class=dim>Inga poster i urvalet.</p>{% endfor %}</section>
 {% if rows %}<p><a href="/rapport.xlsx">↓ Excel · samtliga år och hela journalen</a></p>{% endif %}</main></html>

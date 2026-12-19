@@ -1,0 +1,23 @@
+<!doctype html><html lang="sv"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Kontrollera Excel · BTC</title>
+<style>
+body{background:#0b111c;color:#f2f5fc;font:15px/1.5 system-ui;margin:30px auto;width:min(94%,1060px);font-variant-numeric:tabular-nums}h1{font-size:32px;letter-spacing:-.04em;margin:4px 0}section,details{background:#131e30;border:1px solid #293951;padding:18px;border-radius:16px;margin:16px 0;overflow:auto}b,summary{color:#ffbd66}small,label{color:#aab8cf}select,button,input{padding:10px;color:white;background:#091320;border:1px solid #435877;border-radius:9px;font:inherit;max-width:100%;box-sizing:border-box}button,summary{cursor:pointer;font-weight:600}button.primary{background:#ffb34e;color:#101827}select{display:block;width:100%}.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:15px}.grid label{min-width:0}table{width:100%;text-align:right;white-space:nowrap;border-collapse:collapse}th,td{border-bottom:1px solid #293951;padding:9px}td:first-child,th:first-child{text-align:left}th{font-size:13px;color:#aab8cf}p{color:#ffcd89}strong{color:#6be0b7}input[type=number]{width:90px}
+</style>
+{% macro btc(n) %}{{'%.8f'|format(n/100000000)|replace('.',',')}}{% endmacro %}
+{% macro kr(n) %}{{'%.2f'|format(n/100)|replace('.',',')}}{% endmacro %}
+<form method=post action="/excel"><input type=hidden name=token value="{{token}}">
+<div class=row><div><b>BTC DECLARATION　 /　 EXCEL</b><h1>Kontrollera importen</h1></div><button name=action value=cancel>Avbryt</button></div>
+<small>Inget har sparats. Bara det valda bladet läses in. Förhandsvisningen försvinner efter 15 minuter.</small>
+<section><div class=row><label>Blad<select name=sheet>{% for s in sheets %}<option {{'selected' if s==sheet}}>{{s}}</option>{% endfor %}</select></label>
+<label>Rubrikrad <input type=number min=1 max=500 name=header placeholder="{{header}}"></label><button name=action value=detect>Identifiera kolumner</button></div>
+{% if sheets|length>1 %}<small>Övriga blad lämnas utanför: {{sheets|reject('equalto',sheet)|join(', ')}}</small>{% endif %}</section>
+<details {{'open' if error}}><summary>Kolumner · {{sheet}} · rad {{header}}</summary>
+<input type=hidden name=previous_header value="{{header}}"><div class=grid>{% for key,title in fields.items() %}<label>{{title[0]}}<select name="{{key}}"><option value="">Används inte</option>{% for id,col in cols %}<option value="{{id}}" {{'selected' if m.get(key)==id}}>{{col}}</option>{% endfor %}</select></label>{% endfor %}</div>
+<p><button name=action value=preview>Uppdatera förhandsvisning</button></p></details>
+{% if error %}<p>{{error}}</p>{% else %}
+<section><div class=row><h2>{{entries|length}} rader · {{sheet}}</h2><strong>{{same}} redan importerade</strong></div>
+<table><tr><th>Inkomstår<th>Deklaration<th>Saldo i filen · BTC</tr>{% for y,g in summary.items() %}<tr><td>{{y}}<td>{{y+1}}<td>{{btc(g.saldo[0]) if g.saldo and not entries|rejectattr('4')|list else 'Granska'}}</tr>{% endfor %}</table>
+{% for note in notes %}<p>{{note}}</p>{% endfor %}</section>
+{% if conflicts %}<section><b>{{conflicts|length}} möjliga överlapp med journalen</b><p>Importen är pausad för att undvika dubbletter. Befintliga belopp är oförändrade.</p>
+<table><tr><th>Datum<th>BTC<th>Excel · kr<th>Journal · kr</tr>{% for d,q,v,old in conflicts %}<tr><td>{{d}}<td>{{btc(q)}}<td>{{kr(v)}}<td>{{kr(old)}}</tr>{% endfor %}</table></section>
+{% else %}<section class=row><label><input type=checkbox name=confirmed value=yes> Jag har granskat posterna och eventuella avrundningar.</label><button class=primary name=action value=apply>Importera BTC</button></section>{% endif %}
+<section><table><tr><th>Datum<th>Typ<th>Antal BTC<th>Avgift BTC<th>SEK</tr>{% for key,d,q,f,k,v,a in entries %}<tr><td>{{d[:10]}}<td>{{k or 'Granska'}}<td>{{btc(q)}}<td>{{btc(f)}}<td>{{kr(v)}}</tr>{% endfor %}</table></section>{% endif %}</form></html>

@@ -10,3 +10,5 @@
 templates/*
 !templates/index.html
 !templates/welcome.html
+!flexible.py
+!templates/mapping.html

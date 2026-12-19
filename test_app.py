@@ -109,3 +109,24 @@ class ExcelTests(unittest.TestCase):
         report,_=calculate(c.execute("SELECT * FROM events ORDER BY stamp"))
         self.assertEqual(report[2024]["saldo"],(500000,50))
         c.close()
+
+class FlexibleTest(unittest.TestCase):
+    def test_unknown_sheet_and_reordered_columns(self):
+        from openpyxl import Workbook
+        from flexible import table,parse
+        book=Workbook()
+        s=book.active
+        s.title="Min journal"
+        s.append(["Transaktionslista"])
+        s.append(["Köpbelopp SEK","Typ","Datum","Köpt/mottaget BTC","Sålt/skickat BTC","Nätverksavgift BTC","Försäljningspris SEK"])
+        s.append([100,"Köp","2023-02",0.001,None,None,None])
+        s.append([None,"Sälj","2023-05",None,0.0004,0.0001,80])
+        s.append([None,"Justering","2023-06",None,0,0.0001,None])
+        b=io.BytesIO()
+        book.save(b)
+        rows,notes=parse(table(b.getvalue(),{}))
+        self.assertEqual(len(rows),3)
+        keys=['id','stamp','qty','fee','kind','ore','feeore']
+        report,n=calculate(dict(zip(keys,r)) for r in rows)
+        self.assertEqual(report[2023]['saldo'],(40000,40))
+        self.assertEqual(report[2023]['Vinst'][1],80)

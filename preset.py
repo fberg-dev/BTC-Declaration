@@ -80,19 +80,19 @@ def excel(raw):
                     yield [f"wallet-{i}-Exodus",datetime.fromisoformat(str(r[0])).isoformat(timespec="seconds"),number(r[3],SAT),0,"Egen flytt",0,0]
     finally:w.close()
 
-def import_book(c,raw):
+def import_book(c,raw,items=None):
     try:
-        items=list(excel(raw))
+        if items is None:items=list(excel(raw))
         if not items:raise ImportIssue("Filen saknar transaktioner.")
         used=set()
         count=0
         for row in items:
             key,stamp,q,f,k,v,a=row
-            if not re.fullmatch("[A-Za-z0-9-]{1,101}",key) or k not in ("Köp","Startsaldo","Betalning/sälj","Egen flytt","Ignorera",""):raise ValueError()
-            if datetime.fromisoformat(stamp).year not in range(2009,2100):raise ValueError()
+            if not re.fullmatch("[A-Za-z0-9-]{1,101}",key) or k not in ("Köp","Startsaldo","Betalning/sälj","Egen flytt","Ignorera","Justering",""):raise ValueError()
+            if datetime.fromisoformat(stamp+"-01" if len(stamp)==7 else stamp).year not in range(2009,2100):raise ValueError()
             if k in ("Köp","Startsaldo") and (q<=0 or f or not v):raise ValueError()
             if k=="Betalning/sälj" and (q>=0 or v<a):raise ValueError()
-            if k not in ("Ignorera","") and bool(f)!=bool(a):raise ValueError()
+            if k not in ("Ignorera","Justering","") and bool(f)!=bool(a) and not (k=="Betalning/sälj" and f and not a):raise ValueError()
             old=c.execute("SELECT * FROM events WHERE id=?",(key,)).fetchone()
             if not old and key.endswith("-Exodus"):
                 old=next((x for x in c.execute("SELECT * FROM events WHERE length(id)=64 AND substr(stamp,1,10)=? AND qty=? AND fee=? ORDER BY stamp",(stamp[:10],q,f)) if x["id"] not in used),None)
