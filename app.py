@@ -11,7 +11,7 @@ app.config.update(SECRET_KEY=secrets.token_bytes(32), SESSION_COOKIE_NAME="btc_d
                   SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 app.config["MAX_CONTENT_LENGTH"] = 5000000
 from werkzeug.security import generate_password_hash, check_password_hash
-from preset import restore
+from preset import restore,import_book,ImportIssue
 token = secrets.token_hex(32)
 status = {"sync":"CSV-läge"}
 kinds = ["Köp","Betalning/sälj","Egen flytt","Startsaldo","Ignorera"]
@@ -53,6 +53,11 @@ def save(items):
         c.execute("BEGIN IMMEDIATE")
         for key, stamp, qty, fee in items:
             old = c.execute("SELECT qty,fee FROM events WHERE id=?",(key,)).fetchone()
+            if not old and len(key)==64:
+                hit=c.execute("SELECT id FROM events WHERE id LIKE '%-Exodus' AND substr(stamp,1,10)=? AND qty=? AND fee=? ORDER BY rowid LIMIT 1",(stamp[:10],qty,fee)).fetchone()
+                if hit:
+                    c.execute("UPDATE events SET id=?,stamp=? WHERE id=?",(key,stamp,hit[0]))
+                    continue
             if old and tuple(old)!=(qty,fee):
                 raise ValueError("Samma transaktions-id har olika belopp")
             c.execute("INSERT OR IGNORE INTO events(id,stamp,qty,fee) VALUES(?,?,?,?)",
@@ -117,7 +122,8 @@ def start():
             if c.execute("SELECT 1 FROM settings").fetchone():
                 abort(409)
             if file:
-                restore(c,file.read())
+                if file.filename.lower().endswith(".xlsx"): import_book(c,file.read())
+                else: restore(c,file.read())
             c.execute("INSERT INTO settings VALUES(1,?)",(verifier,))
     except (ValueError,TypeError,sqlite3.IntegrityError,OverflowError):
         return render_template("welcome.html",token=token,error="Kontrollera journalfilen. Inget har ändrats."),400
@@ -138,6 +144,12 @@ def change():
     try:
         if "file" in request.files:
             upload=request.files["file"]
+            if upload.filename.lower().endswith(".xlsx"):
+                with db() as c:
+                    c.execute("BEGIN IMMEDIATE")
+                    changed=import_book(c,upload.read())
+                session["notice"]=f"Excel inläst · {changed} nya eller kompletterade poster."
+                return redirect("/")
             if upload.filename.lower().endswith(".json"):
                 with db() as c:
                     c.execute("BEGIN IMMEDIATE")
@@ -169,9 +181,12 @@ def change():
                 if k!="Ignorera" and bool(fee)!=bool(charge):
                     raise ValueError()
                 c.execute("UPDATE events SET kind=?,ore=?,feeore=? WHERE id=?",(k,val,charge,key))
+    except ImportIssue as e:
+        session["notice"]=str(e)
+        return redirect("/")
     except (ValueError,TypeError,DecimalException,KeyError,sqlite3.IntegrityError,OverflowError):
         return "Kontrollera CSV, riktning, transaktionstyp, kronor och avgift. Gå tillbaka och försök igen.",400
-    return redirect("/")
+    return redirect("/?year="+str(f.get("year","")))
 
 
 @app.get("/")
@@ -179,12 +194,31 @@ def change():
 def index():
     with db() as c:
         rows=c.execute("SELECT * FROM events ORDER BY stamp,rowid").fetchall()
+    today=datetime.now(TZ)
+    dates=[int(r["stamp"][:4]) for r in rows] or [today.year]
+    years=list(range(min(dates),max(max(dates),today.year)+1))
+    year=request.args.get("year",max(dates),type=int)
+    if year not in years: year=max(dates)
+    only=request.path=="/" or "year" in request.args
+    through=[r for r in rows if int(r["stamp"][:4])<=year] if only else rows
+    earlier=[r for r in through if int(r["stamp"][:4])<year]
+    selected=[r for r in through if int(r["stamp"][:4])==year]
     error=""
+    first=next((r["stamp"][:10] for r in through if not r["kind"]),None)
+    opening=closing=None
     try:
-        report,pending=calculate(rows)
+        prev,blocked=calculate(earlier)
+        if not blocked:
+            opening=next((g["saldo"] for g in reversed(list(prev.values())) if "saldo" in g),(0,0))
+        report,pending=calculate(through)
+        if not pending:
+            closing=report.get(year,{}).get("saldo",opening)
     except ValueError as e:
         error=str(e)
         report,pending={},0
+    if only:
+        rows=selected
+        report={y:g for y,g in report.items() if y==year}
     if request.path!="/":
         if pending or error:
             abort(409)
@@ -197,6 +231,11 @@ def index():
                 q,v,b=g[kind]
                 if q:
                     s.append([year,"BTC",kind,q/SAT,round(v,2),round(b,2),round(v-b,2)])
+        if only:
+            overview=book.create_sheet("Årsöversikt")
+            overview.append(["Inkomstår","Deklarationsår","Ingående BTC","Utgående BTC","Ingående omkostnad SEK","Utgående omkostnad SEK"])
+            overview.append([year,year+1,opening[0]/SAT,closing[0]/SAT,opening[1],closing[1]])
+            for col in ("C2","D2"):overview[col].number_format="0.00000000"
         t=book.create_sheet("Journal")
         t.append(["Id","Tid","Antal BTC","Avgift BTC","Typ","Öre","Avgift öre"])
         for r in rows:
@@ -213,12 +252,16 @@ def index():
         book.save(buf)
         buf.seek(0)
         return send_file(buf,download_name="BTC-K4-utkast.xlsx",as_attachment=True)
-    return render_template("index.html",**locals_for_page(rows,error,pending,report))
+    stats=dict(incoming=sum(r["qty"] for r in rows if r["kind"] in ("Köp","Startsaldo")),
+               outgoing=sum(-r["qty"] for r in rows if r["kind"]=="Betalning/sälj"),
+               fees=sum(r["fee"] for r in rows if r["kind"]!="Ignorera"))
+    return render_template("index.html",year=year,years=years,opening=opening,closing=closing,
+        stats=stats,first=first,notice=session.pop("notice",None),current=today.year,**locals_for_page(rows,error,pending,report,through))
 
 
-def locals_for_page(rows,error,pending,report):
+def locals_for_page(rows,error,pending,report,through):
     return dict(linked=linked(),local=bool(os.getenv("ESPLORA")),rows=rows,error=error,pending=pending,report=report,token=token,
-                sealed=any(r["id"].startswith("20") and "-" in r["id"] for r in rows),kinds=kinds,status=status,now=datetime.now(TZ).strftime("%Y-%m-%dT%H:%M"))
+                sealed=any(r["id"].startswith("20") and "-" in r["id"] for r in through),kinds=kinds,status=status,now=datetime.now(TZ).strftime("%Y-%m-%dT%H:%M"))
 
 
 import watcher

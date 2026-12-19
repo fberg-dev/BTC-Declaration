@@ -13,7 +13,7 @@
 <input type=hidden name=token value="{{token}}">
 {% if error %}<p>{{error}}</p>{% endif %}
 <label>Aktiveringskod från Unraid → Logs (efter /#)<input type=password required id=claim name=claim autocomplete=off></label>
-<label>Historik · valfritt<input type=file name=journal accept=".json"></label>
+<label>Historik · valfritt<input type=file name=journal accept=".json,.xlsx"></label>
 <label>Välj ditt lösenord<input required type=password name=pw autocomplete=new-password></label>
 <small>Journalen öppnas när du sparar ditt lösenord.</small>
 <button style="margin-top:20px">Öppna journalen</button></form>

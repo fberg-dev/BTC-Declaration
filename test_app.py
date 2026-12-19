@@ -87,3 +87,25 @@ class WatchTests(unittest.TestCase):
             thread.return_value.start.assert_called_once()
             self.assertNotIn(key.encode(),client.get("/").data)
             self.assertEqual(client.post("/wallet",data=dict(token=token,action="disconnect")).status_code,303)
+
+class ExcelTests(unittest.TestCase):
+    def test_import_twice(self):
+        from openpyxl import Workbook
+        from preset import import_book
+        import sqlite3
+        c=sqlite3.connect(":memory:")
+        c.row_factory=sqlite3.Row
+        c.execute("CREATE TABLE events(id TEXT PRIMARY KEY,stamp,qty,fee,kind,ore,feeore)")
+        book=Workbook()
+        s=book.active
+        s.title="Journal"
+        s.append(["Id","Tid","Antal BTC","Avgift BTC","Typ","Öre","Avgift öre"])
+        s.append(["one","2023-12-31T12:00:00",0.01,0,"Köp",10000,0])
+        s.append(["two","2024-01-01T12:00:00",-0.005,0,"Betalning/sälj",6000,0])
+        data=io.BytesIO()
+        book.save(data)
+        self.assertEqual(import_book(c,data.getvalue()),2)
+        self.assertEqual(import_book(c,data.getvalue()),0)
+        report,_=calculate(c.execute("SELECT * FROM events ORDER BY stamp"))
+        self.assertEqual(report[2024]["saldo"],(500000,50))
+        c.close()

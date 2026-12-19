@@ -1,10 +1,33 @@
-<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bitcoin · Deklaration</title>
+<!doctype html><html lang="sv"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>BTC · Inkomstår {{year}}</title>
 <style>
-:root{color-scheme:dark;--mint:#83e5bb}body{background:#101820;color:#eef6fa;font:16px/1.6 system-ui;margin:auto;max-width:980px;padding:4vw}header,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row{justify-content:space-between}small,label{color:#b4cad7}h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.05em;margin:.4em 0}b,a{color:var(--mint)}section,details{padding:16px;background:#1a2934;border-radius:14px;margin:10px 0}summary{cursor:pointer}input,button,select{display:block;font:inherit;border:1px solid #536576;border-radius:8px;padding:8px;background:#10202a;max-width:100%;box-sizing:border-box}input{width:160px}input[type=file],input[type=datetime-local]{width:240px}button{background:var(--mint);color:#10202a;font-weight:700;cursor:pointer}form{align-items:end;margin-top:12px}p{color:#ffd292}code{overflow-wrap:anywhere}table{width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:5px;white-space:nowrap}section{overflow:auto}@media print{body,section{background:white;color:black}details,form,a,header{display:none}b,small,p{color:black}}
+*{box-sizing:border-box}body{margin:0;background:#0b111c;color:#f2f5fc;font:15px/1.5 system-ui;font-variant-numeric:tabular-nums}main,header{width:min(1140px,94%);margin:auto}header,.row,nav,form,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row{justify-content:space-between}header{padding:18px 0;border-bottom:1px solid #293549}i{font-style:normal;background:#ffb34e;color:#142031;font-weight:900;padding:6px 11px;border-radius:50%;margin-right:10px}h1{font-size:clamp(26px,4vw,40px);margin:0;letter-spacing:-.04em}h2{font-size:18px;margin:0 0 14px}small,label,th,.dim{color:#aab8cf;font-size:13px}a,button,summary{cursor:pointer;color:#a6d9ff;text-decoration:none}button,a.btn,nav a{border:1px solid #364861;border-radius:10px;padding:10px 15px;background:#1a293e;color:white;font:inherit;font-weight:600}button:hover,a:hover,summary:hover{color:#ffbd66}nav a.active,.primary{background:#ffb34e;color:#101827;border-color:transparent}.grid,.pair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:18px 0}.pair{grid-template-columns:1fr 1.3fr}section,.tile,details.tool{background:#131e30;border:1px solid #283951;border-radius:16px;padding:21px;min-width:0;overflow:auto}.tile:first-child{background:linear-gradient(120deg,#18364a,#152333);border-color:#325168}.tile b{display:block;font-size:clamp(21px,2.4vw,31px);letter-spacing:-.03em;margin:9px 0}.plus{color:#6be0b7}.minus{color:#ff9999}.amber{color:#ffc474}nav{gap:7px;margin:14px 0}nav a{padding:7px 16px}.line,td,th,details.tx{padding:11px 0;border-bottom:1px solid #29374a}.line{display:flex;justify-content:space-between;gap:6px}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}td,th{padding:12px 7px}th:first-child,td:first-child{text-align:left}summary{font-weight:600}details.tool{flex:1;padding:13px 17px;min-width:180px}details.tool[open]{flex-basis:100%}.tools{margin:16px 0}form{align-items:end}details form{margin-top:14px}input,select,textarea{display:block;border:1px solid #3d506a;border-radius:8px;background:#091320;color:white;padding:11px;max-width:100%;font-size:15px}label{max-width:100%}.tx summary{display:grid;grid-template-columns:1fr 1.4fr 1.5fr 1fr 20px;align-items:center;gap:6px;color:#e5eefa}.tx summary:after{content:"＋";text-align:right}.tx[open] summary:after{content:"−"}.tx summary span:nth-child(n+3){text-align:right}code{overflow-wrap:anywhere}p.notice{background:#342c21;color:#ffcf88;padding:14px;border-radius:10px}main{padding:26px 0 60px}.scroll{overflow:auto}#transactions{margin-top:16px}header form button{font-size:13px;padding:6px 12px}
+@media(max-width:780px){.grid,.pair{grid-template-columns:1fr;gap:10px}.grid{grid-template-columns:1fr 1fr}.tile:first-child{grid-column:span 2}.tile,section{padding:14px}.tile b{font-size:19px;overflow-wrap:anywhere}.tile:first-child b{font-size:28px}.tx summary{grid-template-columns:1fr 1.3fr}.tx summary span:nth-child(3){text-align:left}.tx summary:after{display:none}header small{display:none}.tools{gap:8px}nav a{padding:6px 11px}body{font-size:14px}}
+@media print{body,section,.tile{background:white!important;color:black!important}header,nav,.tools,form,.btn{display:none}.pair,.grid{display:block}*{color:black!important}}
 </style>
-<header><b>₿　BTC DECLARATION</b><small>{{status.sync}} · Uppdatera sidan för senaste läget</small><form method=post action="/logout"><input type=hidden name=token value="{{token}}"><button>Logga ut</button></form></header>
-<section><strong>Exodus · Bitcoin</strong>
+{% macro btc(n) %}{{'%.8f'|format(n/100000000)|replace('.',',')}}{% endmacro %}
+{% macro kr(n) %}{{'{:,.2f}'.format(n).replace(',',' ').replace('.',',')}} kr{% endmacro %}
+{% macro fields(r) %}
+<input type=hidden name=year value="{{year}}"><input type=hidden name=token value="{{token}}">
+<label>Typ<select name=kind required><option value="">Välj</option>{% for k in kinds %}<option {{'selected' if r and r.kind==k}}>{{k}}</option>{% endfor %}</select></label>
+<label>Värde / kostnad kr<input name=value inputmode=decimal value="{{r.ore/100 if r else ''}}"></label>
+<label>Avgiftens värde kr<input name=charge inputmode=decimal value="{{r.feeore/100 if r else ''}}"></label><button>Spara</button>
+{% endmacro %}
+<header><b><i>₿</i> BTC Declaration</b><small>{{status.sync}}</small><form method=post action="/logout"><input type=hidden name=token value="{{token}}"><button>Logga ut</button></form></header>
+<main><div class=row><div><strong class=amber>DEKLARATION {{year+1}}</strong><h1>Inkomstår {{year}}</h1><small>1 januari – 31 december {{year}} · {{rows|length}} poster</small></div>
+{% if rows and closing %}<a class="btn primary" href="/rapport.xlsx?year={{year}}">↓ K4-underlag {{year+1}} · Excel</a>{% endif %}</div>
+<nav>{% for y in years|reverse %}<a class="{{'active' if y==year}}" href="/?year={{y}}">{{y}}</a>{% endfor %}</nav>
+{% if notice %}<p class=notice>{{notice}}</p>{% endif %}
+{% if error %}<p class=notice>{{error}}</p>{% elif pending %}<p class=notice>{{pending}} poster saknar uppgifter. Beräkningen pausas från {{first}}. <a href="/?year={{first[:4]}}#transactions">Granska år {{first[:4]}} →</a></p>{% endif %}
+{% if not rows %}<p class=notice>Inga transaktioner registrerade för {{year}}. Importera din arbetsbok nedan. Alla årsflikar läses samtidigt.</p>{% endif %}
+{% set g=report.get(year) %}
+{% if g %}{% set v=g['Vinst'] %}{% set f=g['Förlust'] %}{% endif %}
+<div class=grid>
+<div class=tile><small>{{'Saldo hittills' if current==year else 'Utgående saldo'}} · BTC</small><b>{{btc(closing[0]) if closing else '—'}} BTC</b><small>Ingående {{btc(opening[0]) if opening else '—'}} BTC</small></div>
+<div class=tile><small>Vinst</small><b class=plus>{{kr(v[1]-v[2]) if g and closing else '—'}}</b><small>Inkomstår {{year}}</small></div>
+<div class=tile><small>Förlust</small><b class=minus>{{kr(f[2]-f[1]) if g and closing else '—'}}</b><small>Inkomstår {{year}}</small></div></div>
+<div class=tools>
+<details class=tool {{'open' if not rows and opening and not opening[0]}}><summary>↑ Importera Excel eller CSV</summary><form method=post action="/" enctype="multipart/form-data"><input type=hidden name=token value="{{token}}"><input type=file name=file accept=".xlsx,.csv,.json" required><button class=primary>Importera</button></form><small>Excel med årsflikar från kontrollkopian, journalexport, Exodus CSV eller JSON. År väljs automatiskt från datum.</small></details>
+<details class=tool><summary>Exodus · {{'ansluten' if linked else 'koppla plånbok'}}</summary><small>{{status.sync}}</small>
 {% if linked %}<form method=post action="/wallet"><input type=hidden name=token value="{{token}}"><button name=action value=sync>Synka nu</button><button name=action value=disconnect>Koppla från</button></form>
 <small>Bekräftade transaktioner hämtas automatiskt. Uppdatera sidan för att se resultatet. Kontrollera typ och SEK före deklaration.</small>{% else %}
 <details><summary>Koppla Exodus</summary>
@@ -13,28 +36,29 @@
 <form action="/wallet" method=post><input type=hidden name=token value="{{token}}">
 <textarea style="width:100%;background:#10202a;color:white;padding:10px" rows=4 name=keys required maxlength=2000 autocomplete=off spellcheck=false placeholder="xpub…&#10;zpub…"></textarea>
 {% if not local %}<label><input required style="width:auto;display:inline" type=checkbox name=consent value=yes> Jag godkänner att Blockstream får se härledda Bitcoin-adresser och serverns IP och kan koppla ihop adresserna.</label>{% else %}<small>Adresser skickas till din inställda Esplora-server.</small>{% endif %}
-<button name=action value=connect>Starta bevakning</button></form></details>{% endif %}</section>
-<h1>Deklarationsöversikt</h1>
-{% if sealed %}<p>Preliminär historik från kontrollkopian. Tidigare betalningsvärden och flyttavgifter är delvis uppskattade. En saldoskillnad finns i underlaget. Inga justeringsposter har lagts till.</p>{% endif %}
-{% if error %}<p>{{error}}</p>{% elif pending %}<p>{{pending}} att granska. Beräkningen är pausad från första öppna posten.</p>{% elif rows %}<a href="/rapport.xlsx">Hämta Excel · K4 D och journal</a>　<small>Skriv ut sidan för PDF</small>{% endif %}
-{% for year,g in report.items()|reverse %}
-{% if g.saldo %}<section><div class="row"><strong>{{year}} · K4 D utkast</strong><b>{{'%.8f'|format(g.saldo[0]/100000000)}} BTC</b></div>
-<small>Kvarvarande omkostnadsbelopp {{'%.2f'|format(g.saldo[1])}} kr</small>
-<table><tr><th>Grupp<th>BTC<th>Pris kr<th>Omkostnad kr<th>Resultat kr</tr>
-{% for k in ['Vinst','Förlust'] %}{% set q,v,c=g[k] %}<tr><td>{{k}}<td>{{'%.8f'|format(q/100000000)}}<td>{{'%.2f'|format(v)}}<td>{{'%.2f'|format(c)}}<td>{{'%.2f'|format(v-c)}}</tr>{% endfor %}</table></section>{% endif %}{% endfor %}
-{% macro fields(r) %}
-<input type=hidden name=token value="{{token}}">
-<label>Typ<select name=kind required><option value="">Välj</option>{% for k in kinds %}<option {{'selected' if r and r.kind==k}}>{{k}}</option>{% endfor %}</select></label>
-<label>Värde / kostnad kr<input name=value inputmode=decimal value="{{r.ore/100 if r else ''}}"></label>
-<label>Avgiftens värde kr<input name=charge inputmode=decimal value="{{r.feeore/100 if r else ''}}"></label><button>Spara</button>
-{% endmacro %}
-<section><strong>Importera Exodus eller journal</strong><form method=post enctype="multipart/form-data"><input type=hidden name=token value="{{token}}"><input type=file name=file accept=".csv,.json" required><button>Importera</button></form></section>
-<details><summary>Lägg till köp, betalning eller startsaldo</summary><form method=post>
-<label>Svensk tid<input type=datetime-local name=stamp value="{{now}}" required></label><label>Riktning<select name=direction><option value=1>In</option><option value=-1>Ut</option></select></label>
+<button name=action value=connect>Starta bevakning</button></form></details>{% endif %}
+</details>
+<details class=tool><summary>＋ Ny transaktion</summary><form method=post>
+<label>Svensk tid<input type=datetime-local name=stamp value="{{now if year==current else ''}}" required></label><label>Riktning<select name=direction><option value=1>In</option><option value=-1>Ut</option></select></label>
 <label>BTC utan avgift<input name=qty required inputmode=decimal></label><label>Avgift BTC<input name=fee inputmode=decimal></label>{{fields(none)}}</form></details>
-<h2>Transaktioner · {{rows|length}}</h2>
-<small>Köp anges inklusive inköpskostnader. Ange varans värde före nätverksavgift. Vid egen flytt räknas bara avgiften. Ignorera dubbletter.</small>
-{% for r in rows|reverse %}<details><summary>{{r.stamp|replace('T',' ')}}　{{'%+.8f'|format(r.qty/100000000)}} BTC　<b>{{r.kind or 'Granska'}}</b></summary>
-<small><code>{{r.id}}</code><br>Avgift {{'%.8f'|format(r.fee/100000000)|replace('.',',')}} BTC</small>
-<form method=post><input type=hidden name=key value="{{r.id}}">{{fields(r)}}</form></details>{% endfor %}
-</html>
+</div>
+<div class=pair><section><h2>Saldoavstämning · BTC</h2>
+<div class=line>Ingående 1 januari <b>{{btc(opening[0]) if opening else '—'}}</b></div>
+<div class=line>Köp och startsaldo <span class=plus>+ {{btc(stats.incoming)}}</span></div>
+<div class=line>Betalningar och försäljning <span>− {{btc(stats.outgoing)}}</span></div>
+<div class=line>Avgifter <span>− {{btc(stats.fees)}}</span></div>
+<div class=line><b>Kvar</b><b>{{btc(closing[0]) if closing else '—'}}</b></div>
+<small>{{'Endast färdiggranskade poster visas.' if pending else 'Saldo och omkostnadsbelopp förs över automatiskt till nästa år.'}}</small></section>
+<section><h2>K4 · Avsnitt D <small> / Utkast {{year+1}}</small></h2>
+{% if closing and g %}<div class=scroll><table><tr><th>Grupp<th>BTC<th>Pris kr<th>Omkostnad kr<th>Resultat kr</tr>
+{% for k in ['Vinst','Förlust'] %}{% set q,v,c=g[k] %}<tr><td>{{k}}<td>{{btc(q)}}<td>{{kr(v)[:-3]}}<td>{{kr(c)[:-3]}}<td class="{{'plus' if k=='Vinst' else 'minus'}}">{{kr(v-c)[:-3]}}</tr>{% endfor %}</table></div>{% endif %}
+<div class=line>Ingående omkostnad <b>{{kr(opening[1]) if opening else '—'}}</b></div>
+<div class=line>Kvarvarande omkostnad <b>{{kr(closing[1]) if closing else '—'}}</b></div>
+{% if closing and closing[0] %}<div class=line>Genomsnitt per BTC <b>{{kr(closing[1]*100000000/closing[0])}}</b></div>{% endif %}
+</section></div>
+{% if sealed %}<small class=amber>Kontrollkopian är preliminär. Kontrollera uppskattade avgifter, betalningsvärden och saldoskillnader.</small>{% endif %}
+<section id=transactions><div class=row><h2>Transaktioner · {{year}}</h2><a href="?year={{year}}#transactions">Alla ({{rows|length}})</a><a href="?year={{year}}&open=1#transactions">Att granska ({{rows|rejectattr('kind')|list|length}})</a></div>
+{% for r in rows|reverse if not request.args.get('open') or not r.kind %}<details class=tx><summary><span class=dim>{{r.stamp[:10]}}</span><span>{{r.kind or '⚠ Granska'}}</span><span class="{{'plus' if r.qty>0 else ''}}">{{btc(r.qty)}} BTC</span><span>{{kr(r.ore/100) if r.ore else '—'}}</span></summary>
+<small><code>{{r.id}}</code><br>Avgift {{btc(r.fee)}} BTC · {{kr(r.feeore/100)}}</small>
+<form method=post><input type=hidden name=key value="{{r.id}}">{{fields(r)}}</form></details>{% else %}<p class=dim>Inga poster i urvalet.</p>{% endfor %}</section>
+{% if rows %}<p><a href="/rapport.xlsx">↓ Excel · samtliga år och hela journalen</a></p>{% endif %}</main></html>

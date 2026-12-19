@@ -22,3 +22,91 @@ def restore(c, raw):
         raise ValueError()
     c.execute("CREATE TABLE IF NOT EXISTS imported (id TEXT PRIMARY KEY)")
     c.execute("INSERT INTO imported VALUES('local')")
+
+from io import BytesIO
+from zipfile import ZipFile
+from openpyxl import load_workbook
+from ledger import SAT,number
+
+class ImportIssue(ValueError):
+    pass
+
+def excel(raw):
+    with ZipFile(BytesIO(raw)) as z:
+        if sum(f.file_size for f in z.infolist())>30000000: raise ImportIssue("För stor arbetsbok.")
+    w=load_workbook(BytesIO(raw),read_only=True,data_only=False,keep_links=False)
+    try:
+        if "Journal" in w:
+            it=w["Journal"].values
+            h=next(it)
+            if h[:4] not in [("Id","Tid","Antal BTC","Avgift BTC"),("Id","Tid","Satoshi","Avgift sat")]:
+                raise ImportIssue("Okända kolumner i Journal.")
+            scale=SAT if h[2]=="Antal BTC" else 1
+            for r in it:
+                if not any(r):continue
+                key,stamp,q,f,k,v,a=r[:7]
+                yield [key,stamp,number(abs(q),scale)*(-1 if q<0 else 1),number(f,scale),k or "",number(v),number(a)]
+            return
+        years=sorted(n for n in w.sheetnames if re.fullmatch("20[0-9]{2}",n))
+        if not years or any('förslag' in n.lower() for n in w.sheetnames):
+            raise ImportIssue("Flera förslag eller okänd layout. Välj kontrollkopian med årsflikar eller appens Excel-export.")
+        for y in years:
+            sheet=w[y]
+            if tuple(c.value for c in sheet[4][:7])!=("Datum","Wallet","Typ","Köp BTC","Avyttrat BTC","Köp SEK","Brutto SEK"):
+                raise ImportIssue("Den äldre kalkylen har parallella beräkningar. Välj BTC_deklaration_2024-2027_kontrollkopia.xlsx.")
+            rows=[]
+            for i,r in enumerate(sheet.iter_rows(min_row=6,max_col=8,values_only=True),6):
+                d,wallet,k,buy,out,cost,price,charge=r
+                if d=="K4 D" or (not d and buy=="Antal BTC"):break
+                if not d:
+                    if any(r[1:]):raise ImportIssue(f"{y}, rad {i}: datum saknas.")
+                    continue
+                stamp=datetime.fromisoformat(str(d)).isoformat(timespec="seconds")
+                if stamp[:4]!=y:raise ImportIssue(f"Fel år på rad {i} i {y}.")
+                q=number(buy or out,SAT)
+                key=f"{y}-{i}-{wallet}"
+                if k=="Betalningsavgift":
+                    if not rows or rows[-1][1]!=stamp or rows[-1][4]!="Betalning/sälj" or rows[-1][3] or rows[-1][-1]!=number(price,100):
+                        raise ImportIssue(f"Kontrollera avgiften på rad {i} i {y}.")
+                    rows[-1][3]=q
+                elif k=="Flyttavgift":rows.append([key,stamp,0,q,"Egen flytt",0,number(price,100)])
+                elif k=="Köp":rows.append([key,stamp,q,0,k,number(cost,100),0])
+                elif k=="Betalning":rows.append([key,stamp,-q,0,"Betalning/sälj",number(price,100),number(charge,100)])
+                else:raise ImportIssue(f"Okänd typ på rad {i} i {y}.")
+            yield from rows
+        if "Wallet" in w:
+            for i,r in enumerate(w["Wallet"].values,1):
+                if len(r)>=4 and r[1]=="Exodus" and str(r[2]).startswith("Från "):
+                    yield [f"wallet-{i}-Exodus",datetime.fromisoformat(str(r[0])).isoformat(timespec="seconds"),number(r[3],SAT),0,"Egen flytt",0,0]
+    finally:w.close()
+
+def import_book(c,raw):
+    try:
+        items=list(excel(raw))
+        if not items:raise ImportIssue("Filen saknar transaktioner.")
+        used=set()
+        count=0
+        for row in items:
+            key,stamp,q,f,k,v,a=row
+            if not re.fullmatch("[A-Za-z0-9-]{1,101}",key) or k not in ("Köp","Startsaldo","Betalning/sälj","Egen flytt","Ignorera",""):raise ValueError()
+            if datetime.fromisoformat(stamp).year not in range(2009,2100):raise ValueError()
+            if k in ("Köp","Startsaldo") and (q<=0 or f or not v):raise ValueError()
+            if k=="Betalning/sälj" and (q>=0 or v<a):raise ValueError()
+            if k not in ("Ignorera","") and bool(f)!=bool(a):raise ValueError()
+            old=c.execute("SELECT * FROM events WHERE id=?",(key,)).fetchone()
+            if not old and key.endswith("-Exodus"):
+                old=next((x for x in c.execute("SELECT * FROM events WHERE length(id)=64 AND substr(stamp,1,10)=? AND qty=? AND fee=? ORDER BY stamp",(stamp[:10],q,f)) if x["id"] not in used),None)
+            if old:
+                if list(old)[2:4]!=[q,f] or old["stamp"][:10]!=stamp[:10] or (old["kind"] and list(old)[4:]!=[k,v,a]):
+                    raise ImportIssue("En post avviker från journalen. Inga ändringar sparades.")
+                used.add(old["id"])
+                if not old["kind"] and k:
+                    c.execute("UPDATE events SET kind=?,ore=?,feeore=? WHERE id=?",(k,v,a,old["id"]))
+                    count+=1
+                continue
+            c.execute("INSERT INTO events VALUES(?,?,?,?,?,?,?)",row)
+            count+=1
+        calculate(c.execute("SELECT * FROM events ORDER BY stamp,rowid"))
+        return count
+    except ImportIssue:raise
+    except Exception as e:raise ImportIssue("Excel kunde inte läsas. Kontrollera datum, belopp och att historiken är komplett. Inget sparades.") from e
