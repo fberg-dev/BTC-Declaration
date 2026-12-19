@@ -130,3 +130,40 @@ class FlexibleTest(unittest.TestCase):
         report,n=calculate(dict(zip(keys,r)) for r in rows)
         self.assertEqual(report[2023]['saldo'],(40000,40))
         self.assertEqual(report[2023]['Vinst'][1],80)
+
+class MultiAsset(unittest.TestCase):
+    def test_isolation(self):
+        from openpyxl import Workbook
+        from flexible import table,parse
+        from ledger import units
+        from preset import import_book
+        old=os.environ["DATABASE"]
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                os.environ["DATABASE"]=d+"/test"
+                with db() as c:
+                    c.execute("CREATE TABLE settings(id INTEGER,verifier TEXT)")
+                    c.execute("INSERT INTO settings VALUES(1,'test')")
+                    c.execute("CREATE TABLE events(id TEXT,stamp,qty,fee,kind,ore,feeore)")
+                for coin in ["SOL","ETH"]:
+                    book=Workbook()
+                    s=book.active
+                    s.title=coin
+                    s.append(["Datum","Typ","Köpt/mottaget "+coin,"Köpbelopp SEK"])
+                    s.append(["2025-03-01","Mottaget",0.000000001,0])
+                    b=io.BytesIO()
+                    book.save(b)
+                    ctx=table(b.getvalue(),{})
+                    self.assertEqual(ctx["asset"],coin)
+                    rows,_=parse(ctx)
+                    with db(coin) as c:
+                        self.assertEqual(import_book(c,None,rows),1)
+                        self.assertEqual(import_book(c,None,rows),0)
+                        self.assertEqual(c.execute("SELECT qty FROM events").fetchone()[0],1)
+                with db() as c:self.assertEqual(c.execute("SELECT count(*) FROM events").fetchone()[0],0)
+                client=app.test_client()
+                with client.session_transaction() as sx:sx["authenticated"]=True
+                data=client.get("/alla.xlsx?year=2025").data
+                sheet=load_workbook(io.BytesIO(data))["Årsöversikt"]
+                self.assertEqual({sheet["B2"].value,sheet["B3"].value},{"SOL","ETH"})
+            finally:os.environ["DATABASE"]=old

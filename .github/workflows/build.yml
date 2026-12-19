@@ -38,7 +38,7 @@ jobs:
         run: |
           version=$(cat VERSION)
           if ! gh release view "$version" >/dev/null 2>&1; then
-            gh release create "$version" btc.pyz SHA256SUMS --target "$GITHUB_SHA" --title "BTC Declaration $version" --notes "Flexibel Excel-import med kolumnval, förhandsvisning, avrundningsvarningar och skydd mot överlapp. Endast BTC. Testversion för Docker på Linux x86-64 med Python 3.12. Svensk BTC-journal, Exodus CSV, genomsnittsberäkning och Excel-export. Historik och plånboksnycklar ingår inte. Kontrollera K4-utkast mot dina underlag."
+            gh release create "$version" btc.pyz SHA256SUMS --target "$GITHUB_SHA" --title "BTC Declaration $version" --notes "Separata journaler för BTC, SOL och egna valutakoder. XLSX, CSV, årsöversikt och gemensamt K4-utkast. Automatisk kedjebevakning gäller BTC. Testversion för Docker på Linux x86-64 med Python 3.12. Svensk BTC-journal, Exodus CSV, genomsnittsberäkning och Excel-export. Historik och plånboksnycklar ingår inte. Kontrollera K4-utkast mot dina underlag."
           fi
       - name: Try publishing image to GHCR
         if: github.repository == 'fberg-dev/BTC-Declaration' && github.ref == 'refs/heads/main'

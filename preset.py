@@ -26,12 +26,12 @@ def restore(c, raw):
 from io import BytesIO
 from zipfile import ZipFile
 from openpyxl import load_workbook
-from ledger import SAT,number
+from ledger import SAT,number,units
 
 class ImportIssue(ValueError):
     pass
 
-def excel(raw):
+def excel(raw,asset="BTC"):
     with ZipFile(BytesIO(raw)) as z:
         if sum(f.file_size for f in z.infolist())>30000000: raise ImportIssue("För stor arbetsbok.")
     w=load_workbook(BytesIO(raw),read_only=True,data_only=False,keep_links=False)
@@ -39,14 +39,16 @@ def excel(raw):
         if "Journal" in w:
             it=w["Journal"].values
             h=next(it)
-            if h[:4] not in [("Id","Tid","Antal BTC","Avgift BTC"),("Id","Tid","Satoshi","Avgift sat")]:
+            if h[:4] not in [("Id","Tid","Antal "+asset,"Avgift "+asset),("Id","Tid","Satoshi","Avgift sat")]:
                 raise ImportIssue("Okända kolumner i Journal.")
-            scale=SAT if h[2]=="Antal BTC" else 1
+            scale=units(asset) if h[2]=="Antal "+asset else 1
+            if scale==1 and asset!="BTC":raise ImportIssue("Fel valuta.")
             for r in it:
                 if not any(r):continue
                 key,stamp,q,f,k,v,a=r[:7]
                 yield [key,stamp,number(abs(q),scale)*(-1 if q<0 else 1),number(f,scale),k or "",number(v),number(a)]
             return
+        if asset!="BTC":raise ImportIssue("Välj flik.")
         years=sorted(n for n in w.sheetnames if re.fullmatch("20[0-9]{2}",n))
         if not years or any('förslag' in n.lower() for n in w.sheetnames):
             raise ImportIssue("Flera förslag eller okänd layout. Välj kontrollkopian med årsflikar eller appens Excel-export.")
@@ -80,15 +82,15 @@ def excel(raw):
                     yield [f"wallet-{i}-Exodus",datetime.fromisoformat(str(r[0])).isoformat(timespec="seconds"),number(r[3],SAT),0,"Egen flytt",0,0]
     finally:w.close()
 
-def import_book(c,raw,items=None):
+def import_book(c,raw,items=None,asset="BTC"):
     try:
-        if items is None:items=list(excel(raw))
+        if items is None:items=list(excel(raw,asset))
         if not items:raise ImportIssue("Filen saknar transaktioner.")
         used=set()
         count=0
         for row in items:
             key,stamp,q,f,k,v,a=row
-            if not re.fullmatch("[A-Za-z0-9-]{1,101}",key) or k not in ("Köp","Startsaldo","Betalning/sälj","Egen flytt","Ignorera","Justering",""):raise ValueError()
+            if not re.fullmatch("[A-Za-z0-9-]{1,101}",key) or k not in ("Köp","Startsaldo","Mottaget","Betalning/sälj","Egen flytt","Ignorera","Justering",""):raise ValueError()
             if datetime.fromisoformat(stamp+"-01" if len(stamp)==7 else stamp).year not in range(2009,2100):raise ValueError()
             if k in ("Köp","Startsaldo") and (q<=0 or f or not v):raise ValueError()
             if k=="Betalning/sälj" and (q>=0 or v<a):raise ValueError()

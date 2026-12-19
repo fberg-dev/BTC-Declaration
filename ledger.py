@@ -8,29 +8,47 @@ SAT = 100000000
 TZ = ZoneInfo("Europe/Stockholm")
 
 
+def symbol(v):
+    v=str(v).strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{1,16}",v) or not re.search("[A-Z]",v):
+        raise ValueError("Ogiltig valutakod")
+    return v
+
+def units(asset):
+    return SAT if asset=="BTC" else 10**9
+
+def amount(n,asset):
+    return format(D(n)/units(asset),".8f" if asset=="BTC" else ".9f").replace(".",",")
+
 def number(s, scale=1):
     x = D(str(s or 0).strip().replace(",", ".")) * scale
-    if not x.is_finite() or not 0 <= x <= 21000000 * SAT or x != int(x):
+    if not x.is_finite() or not 0 <= x <= 9223372036854775807 or x != int(x):
         raise ValueError("Felaktig precision eller belopp")
     return int(x)
 
 
-def exodus(data):
+def exodus(data,asset="BTC"):
     reader = csv.DictReader(io.StringIO(data.decode("utf-8-sig")))
     if not {"DATE","TYPE","INCURRENCY","OUTCURRENCY","FEEAMOUNT"} <= set(reader.fieldnames or []):
         raise ValueError("Välj Exodus CSV")
     for r in reader:
-        if "BTC" not in (r["INCURRENCY"],r["OUTCURRENCY"],r["FEECURRENCY"]):
+        if asset not in (r["INCURRENCY"],r["OUTCURRENCY"],r["FEECURRENCY"]):
             continue
-        incoming = r["TYPE"] == "deposit" and r["INCURRENCY"] == "BTC"
-        if not incoming and not (r["TYPE"] == "withdrawal" and r["OUTCURRENCY"] == "BTC"):
+        incoming = r["TYPE"] == "deposit" and r["INCURRENCY"] == asset
+        if not incoming and not (r["TYPE"] == "withdrawal" and r["OUTCURRENCY"] == asset):
             raise ValueError("Byte kräver manuell hantering")
         key = "IN" if incoming else "OUT"
         tx = r[key+"TXID"].strip().lower()
-        if not re.fullmatch("[a-f0-9]{64}",tx):
+        if asset!="BTC":
+            import hashlib
+            raw=r[key+"TXID"].strip()
+            if not raw: raise ValueError()
+            tx="tx-"+hashlib.sha256(raw.encode()).hexdigest()
+        elif not re.fullmatch("[a-f0-9]{64}",tx):
             raise ValueError("Ogiltigt transaktions-id")
-        qty = number(abs(D(r[key+"AMOUNT"])), SAT)
-        fee = number(abs(D(r["FEEAMOUNT"] or 0)), SAT) if r["FEECURRENCY"]=="BTC" else 0
+        qty = number(abs(D(r[key+"AMOUNT"])), units(asset))
+        if r["FEEAMOUNT"] and r["FEECURRENCY"]!=asset and D(r["FEEAMOUNT"]):raise ValueError()
+        fee = number(abs(D(r["FEEAMOUNT"] or 0)), units(asset)) if r["FEECURRENCY"]==asset else 0
         stamp = datetime.fromisoformat(r["DATE"]).astimezone(TZ).replace(tzinfo=None)
         yield tx, stamp.isoformat(timespec="seconds"), qty if incoming else -qty, fee
 
@@ -52,7 +70,7 @@ def calculate(rows):
             continue
         price = D(r["ore"])/100
         charge = D(r["feeore"])/100
-        if kind in ("Köp","Startsaldo"):
+        if kind in ("Köp","Startsaldo","Mottaget"):
             balance += qty
             cost += price
         parts = []
