@@ -213,11 +213,69 @@ def index():
 
 
 def locals_for_page(rows,error,pending,report):
-    return dict(rows=rows,error=error,pending=pending,report=report,token=token,
+    return dict(linked=linked(),local=bool(os.getenv("ESPLORA")),rows=rows,error=error,pending=pending,report=report,token=token,
                 sealed=any(r["id"].startswith("20") and "-" in r["id"] for r in rows),kinds=kinds,status=status,now=datetime.now(TZ).strftime("%Y-%m-%dT%H:%M"))
 
 
-if os.getenv("ESPLORA"):
-    import watcher
-    status["sync"]="Synkar…"
-    threading.Thread(target=watcher.run,args=(save,status),daemon=True).start()
+import watcher
+lock=threading.Lock()
+cancel=threading.Event()
+with db() as c:
+    c.execute("CREATE TABLE IF NOT EXISTS wallet (id INTEGER PRIMARY KEY CHECK(id=1), specs TEXT NOT NULL)")
+
+
+def linked():
+    with db() as c:
+        row=c.execute("SELECT specs FROM wallet").fetchone()
+    return bool(row and row[0])
+
+
+def restart_watch():
+    global cancel
+    with lock:
+        cancel.set()
+        cancel=threading.Event()
+        with db() as c:
+            row=c.execute("SELECT specs FROM wallet").fetchone()
+        if row and row[0]:
+            keys=row[0].splitlines()
+        elif row is None and os.getenv("ESPLORA") and os.path.isfile("/data/watch.txt"):
+            keys=None
+        else:
+            status["sync"]="Ingen automatisk bevakning"
+            return
+        current=cancel
+        def guarded(items):
+            with lock:
+                if current.is_set(): raise InterruptedError()
+                return save(items)
+        status["sync"]="Söker bekräftade transaktioner…"
+        threading.Thread(target=watcher.run,args=(guarded,status,keys,current),daemon=True).start()
+
+
+@app.post("/wallet")
+def wallet():
+    action=request.form.get("action")
+    if action=="connect":
+        if not os.getenv("ESPLORA") and request.form.get("consent")!="yes":
+            return "Godkänn adressuppslag först.",400
+        try:
+            raw=request.form.get("keys","")
+            if len(raw)>2000: raise ValueError()
+            specs="\n".join(watcher.parse_keys(raw))
+        except Exception:
+            return 'Kontrollera de publika nycklarna. En per rad. <a href="/">Tillbaka</a>',400
+    elif action=="disconnect":
+        specs=""
+    elif action=="sync" and linked():
+        restart_watch()
+        return redirect("/",303)
+    else:
+        abort(400)
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO wallet VALUES(1,?)",(specs,))
+    restart_watch()
+    return redirect("/",303)
+
+
+restart_watch()

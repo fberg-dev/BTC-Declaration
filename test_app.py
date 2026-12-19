@@ -66,3 +66,21 @@ class Tests(unittest.TestCase):
                 self.assertIn(b"Logga ut",client.post("/login",data=form,follow_redirects=True).data)
             finally:
                 os.environ["DATABASE"]=old
+
+class WatchTests(unittest.TestCase):
+    def test_connect(self):
+        import watcher
+        from unittest.mock import patch
+        key=bip32.HDKey.from_seed(bytes(range(32))).to_public().to_base58()
+        self.assertEqual(watcher.parse_keys(key),["44:"+key])
+        with self.assertRaises(ValueError):watcher.parse_keys("xprv")
+        client=app.test_client()
+        args=dict(action="connect",keys=key,token=token)
+        self.assertEqual(client.post("/wallet",data=args).status_code,401)
+        client.post("/login",data=dict(token=token,pw="synthetic-testing"))
+        self.assertEqual(client.post("/wallet",data=args).status_code,400)
+        with patch("app.threading.Thread") as thread:
+            self.assertEqual(client.post("/wallet",data=dict(args,consent="yes")).status_code,303)
+            thread.return_value.start.assert_called_once()
+            self.assertNotIn(key.encode(),client.get("/").data)
+            self.assertEqual(client.post("/wallet",data=dict(token=token,action="disconnect")).status_code,303)

@@ -4,6 +4,16 @@
 :root{color-scheme:dark;--mint:#83e5bb}body{background:#101820;color:#eef6fa;font:16px/1.6 system-ui;margin:auto;max-width:980px;padding:4vw}header,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row{justify-content:space-between}small,label{color:#b4cad7}h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.05em;margin:.4em 0}b,a{color:var(--mint)}section,details{padding:16px;background:#1a2934;border-radius:14px;margin:10px 0}summary{cursor:pointer}input,button,select{display:block;font:inherit;border:1px solid #536576;border-radius:8px;padding:8px;background:#10202a;max-width:100%;box-sizing:border-box}input{width:160px}input[type=file],input[type=datetime-local]{width:240px}button{background:var(--mint);color:#10202a;font-weight:700;cursor:pointer}form{align-items:end;margin-top:12px}p{color:#ffd292}code{overflow-wrap:anywhere}table{width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:5px;white-space:nowrap}section{overflow:auto}@media print{body,section{background:white;color:black}details,form,a,header{display:none}b,small,p{color:black}}
 </style>
 <header><b>₿　BTC DECLARATION</b><small>{{status.sync}} · Uppdatera sidan för senaste läget</small><form method=post action="/logout"><input type=hidden name=token value="{{token}}"><button>Logga ut</button></form></header>
+<section><strong>Exodus · Bitcoin</strong>
+{% if linked %}<form method=post action="/wallet"><input type=hidden name=token value="{{token}}"><button name=action value=sync>Synka nu</button><button name=action value=disconnect>Koppla från</button></form>
+<small>Bekräftade transaktioner hämtas automatiskt. Uppdatera sidan för att se resultatet. Kontrollera typ och SEK före deklaration.</small>{% else %}
+<details><summary>Koppla Exodus</summary>
+<p>Exodus Desktop → Bitcoin → ⋮ → Export XPub. Klistra in de publika nycklarna, en per rad. Använd ett skyddat nät eller HTTPS. Aldrig privata nycklar eller återställningsord.</p>
+<small>Nycklarna sparas lokalt i appdata. xpub = Legacy, zpub = SegWit. För Taproot används 86:xpub… . Ta med alla konton. Historiken påverkas inte när du kopplar från.</small>
+<form action="/wallet" method=post><input type=hidden name=token value="{{token}}">
+<textarea style="width:100%;background:#10202a;color:white;padding:10px" rows=4 name=keys required maxlength=2000 autocomplete=off spellcheck=false placeholder="xpub…&#10;zpub…"></textarea>
+{% if not local %}<label><input required style="width:auto;display:inline" type=checkbox name=consent value=yes> Jag godkänner att Blockstream får se härledda Bitcoin-adresser och serverns IP och kan koppla ihop adresserna.</label>{% else %}<small>Adresser skickas till din inställda Esplora-server.</small>{% endif %}
+<button name=action value=connect>Starta bevakning</button></form></details>{% endif %}</section>
 <h1>Deklarationsöversikt</h1>
 {% if sealed %}<p>Preliminär historik från kontrollkopian. Tidigare betalningsvärden och flyttavgifter är delvis uppskattade. En saldoskillnad finns i underlaget. Inga justeringsposter har lagts till.</p>{% endif %}
 {% if error %}<p>{{error}}</p>{% elif pending %}<p>{{pending}} att granska. Beräkningen är pausad från första öppna posten.</p>{% elif rows %}<a href="/rapport.xlsx">Hämta Excel · K4 D och journal</a>　<small>Skriv ut sidan för PDF</small>{% endif %}
