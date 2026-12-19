@@ -35,6 +35,6 @@
 <h2>Transaktioner · {{rows|length}}</h2>
 <small>Köp anges inklusive inköpskostnader. Ange varans värde före nätverksavgift. Vid egen flytt räknas bara avgiften. Ignorera dubbletter.</small>
 {% for r in rows|reverse %}<details><summary>{{r.stamp|replace('T',' ')}}　{{'%+.8f'|format(r.qty/100000000)}} BTC　<b>{{r.kind or 'Granska'}}</b></summary>
-<small><code>{{r.id}}</code><br>Avgift {{r.fee}} satoshi</small>
+<small><code>{{r.id}}</code><br>Avgift {{'%.8f'|format(r.fee/100000000)|replace('.',',')}} BTC</small>
 <form method=post><input type=hidden name=key value="{{r.id}}">{{fields(r)}}</form></details>{% endfor %}
 </html>

@@ -38,6 +38,9 @@ class Tests(unittest.TestCase):
         self.assertEqual(client.get("/").status_code,200)
         x=load_workbook(io.BytesIO(client.get("/rapport.xlsx").data))
         self.assertEqual(x.active["G2"].value,199)
+        self.assertEqual(x["Journal"]["C2"].value,0.01)
+        self.assertEqual(x["Journal"]["D3"].value,0.00001)
+        self.assertEqual(x["Journal"]["D3"].number_format,"0.00000000")
         with db() as c:
             self.assertEqual(calculate(c.execute("SELECT * FROM events ORDER BY stamp"))[0][2025]["saldo"],(499000,499))
 

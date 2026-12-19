@@ -198,9 +198,13 @@ def index():
                 if q:
                     s.append([year,"BTC",kind,q/SAT,round(v,2),round(b,2),round(v-b,2)])
         t=book.create_sheet("Journal")
-        t.append(["Id","Tid","Satoshi","Avgift sat","Typ","Öre","Avgift öre"])
+        t.append(["Id","Tid","Antal BTC","Avgift BTC","Typ","Öre","Avgift öre"])
         for r in rows:
-            t.append(list(r))
+            t.append([r["id"],r["stamp"],r["qty"]/SAT,r["fee"]/SAT,r["kind"],r["ore"],r["feeore"]])
+        for sheet, cols in [(s,("D",)),(t,("C","D"))]:
+            for col in cols:
+                for cell in sheet[col][1:]:
+                    cell.number_format="0.00000000"
         for sheet in book:
             sheet.freeze_panes="A2"
             for col in sheet.columns:
