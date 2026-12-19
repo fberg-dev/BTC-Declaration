@@ -21,21 +21,48 @@ class Tests(unittest.TestCase):
 
     def test_web(self):
         client=app.test_client()
-        self.assertEqual(client.get("/").status_code,401)
-        auth=("btc","synthetic-testing")
-        self.assertEqual(client.get("/",auth=auth).status_code,200)
-        self.assertEqual(client.post("/",auth=auth).status_code,403)
+        self.assertIn(b"Logga in",client.get("/").data)
+        self.assertEqual(client.post("/login",data=dict(token=token,pw="fel")).status_code,401)
+        self.assertEqual(client.get("/rapport.xlsx").status_code,401)
+        self.assertEqual(client.post("/login",data=dict(token=token,pw="synthetic-testing")).status_code,303)
+        self.assertEqual(client.post("/").status_code,403)
         data=("DATE,TYPE,INCURRENCY,OUTCURRENCY,FEECURRENCY,FEEAMOUNT,INAMOUNT,INTXID\n"
               "2024-12-01T10:00:00Z,deposit,BTC,,,,0.01,"+"a"*64).encode()
         self.assertEqual(save(exodus(data)),1)
         self.assertEqual(save(exodus(data)),0)
-        self.assertEqual(client.get("/rapport.xlsx",auth=auth).status_code,409)
+        self.assertEqual(client.get("/rapport.xlsx").status_code,409)
         for k,kind,v,f in [("a"*64,"Köp","1000",""),("b","Betalning/sälj","700","1")]:
             if k=="b":
                 save([(k,"2025-01-03T00:00:00",-500000,1000)])
-            self.assertEqual(client.post("/",auth=auth,data=dict(token=token,key=k,kind=kind,value=v,charge=f)).status_code,302)
-        self.assertEqual(client.get("/",auth=auth).status_code,200)
-        x=load_workbook(io.BytesIO(client.get("/rapport.xlsx",auth=auth).data))
+            self.assertEqual(client.post("/",data=dict(token=token,key=k,kind=kind,value=v,charge=f)).status_code,302)
+        self.assertEqual(client.get("/").status_code,200)
+        x=load_workbook(io.BytesIO(client.get("/rapport.xlsx").data))
         self.assertEqual(x.active["G2"].value,199)
         with db() as c:
             self.assertEqual(calculate(c.execute("SELECT * FROM events ORDER BY stamp"))[0][2025]["saldo"],(499000,499))
+
+    def test_setup_session(self):
+        from app import claim
+        with tempfile.TemporaryDirectory() as d:
+            old=os.environ["DATABASE"]
+            try:
+                import sqlite3
+                with db() as c:
+                    dest=sqlite3.connect(d+"/fresh")
+                    c.backup(dest)
+                    dest.close()
+                os.environ["DATABASE"]=d+"/fresh"
+                with db() as c:
+                    c.execute("DELETE FROM settings")
+                client=app.test_client()
+                form=dict(token=token,pw="test-åäö",claim="bad")
+                self.assertEqual(client.post("/start",data=form).status_code,403)
+                form["claim"]=claim
+                res=client.post("/start",data=form,follow_redirects=True)
+                self.assertEqual(res.status_code,200)
+                self.assertIn(b"Logga ut",res.data)
+                client.post("/logout",data=dict(token=token))
+                self.assertNotIn(b"Logga ut",client.get("/").data)
+                self.assertIn(b"Logga ut",client.post("/login",data=form,follow_redirects=True).data)
+            finally:
+                os.environ["DATABASE"]=old

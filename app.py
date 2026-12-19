@@ -2,11 +2,13 @@ import os, sqlite3, secrets, threading, io
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import DecimalException
-from flask import Flask, request, abort, redirect, render_template, send_file, Response
+from flask import Flask, request, abort, redirect, render_template, send_file, session
 from openpyxl import Workbook
 from ledger import calculate, exodus, number, SAT, TZ
 
 app = Flask(__name__)
+app.config.update(SECRET_KEY=secrets.token_bytes(32), SESSION_COOKIE_NAME="btc_declaration",
+                  SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 app.config["MAX_CONTENT_LENGTH"] = 5000000
 from werkzeug.security import generate_password_hash, check_password_hash
 from preset import restore
@@ -61,23 +63,46 @@ def save(items):
 @app.before_request
 def guard():
     if request.method=="POST" and request.form.get("token")!=token:
-        abort(403)
+        return 'Sidan har gått ut. <a href="/">Öppna appen igen</a>',403
     with db() as c:
         config=c.execute("SELECT verifier FROM settings").fetchone()
     if config is None:
         if request.endpoint=="start":
-            if not secrets.compare_digest(request.form.get("claim","").encode(),claim.encode()):
-                abort(403)
+            if not secrets.compare_digest(request.form.get("claim","").strip().split("#")[-1].encode(),claim.encode()):
+                return render_template("welcome.html",token=token,error="Ogiltig aktiveringskod. Använd den senaste koden från containerloggen."),403
             return
         if request.path=="/" and request.method=="GET":
             return render_template("welcome.html",token=token)
         abort(403)
     if request.endpoint=="start":
-        abort(409)
-    auth=request.authorization
-    if not config[0] or (not auth or auth.type!="basic" or auth.username!="btc" or
-                      not check_password_hash(config[0],auth.password or "")):
-        return Response("Logga in",401,{"WWW-Authenticate":'Basic realm="BTC", charset="UTF-8"'})
+        return redirect("/",303)
+    if request.endpoint=="login":
+        return
+    if not session.get("authenticated"):
+        if request.path=="/" and request.method=="GET":
+            return render_template("welcome.html",login=True,token=token)
+        return render_template("welcome.html",login=True,token=token,error="Logga in igen för att fortsätta."),401
+
+
+def enter():
+    session.clear()
+    session["authenticated"]=True
+    return redirect("/",303)
+
+
+@app.post("/login")
+def login():
+    with db() as c:
+        verifier=c.execute("SELECT verifier FROM settings").fetchone()[0]
+    if not check_password_hash(verifier,request.form.get("pw","")):
+        return render_template("welcome.html",login=True,token=token,error="Fel lösenord. Försök igen."),401
+    return enter()
+
+
+@app.post("/logout")
+def logout():
+    session.clear()
+    return redirect("/",303)
 
 
 @app.post("/start")
@@ -96,7 +121,7 @@ def start():
             c.execute("INSERT INTO settings VALUES(1,?)",(verifier,))
     except (ValueError,TypeError,sqlite3.IntegrityError,OverflowError):
         return render_template("welcome.html",token=token,error="Kontrollera journalfilen. Inget har ändrats."),400
-    return redirect("/")
+    return enter()
 
 
 @app.after_request
